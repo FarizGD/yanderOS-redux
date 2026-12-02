@@ -230,7 +230,7 @@ function openExplorer(id, path = '') {
             });
             button.addEventListener('keydown', event => { if (event.key === 'Enter') item.type === 'dir' ? load(item.path) : openFile(item); });
             button.addEventListener('contextmenu', event => {
-                event.preventDefault(); showFileContext(event.clientX, event.clientY, item);
+                event.preventDefault(); showFileContext(event.clientX, event.clientY, item, id);
             });
             grid.appendChild(button);
         });
@@ -279,11 +279,11 @@ function openHtmlApp(item) {
     $('.reload-app', win).addEventListener('click', () => { frame.src = item.url; });
 }
 
-function showFileContext(x, y, item) {
+function showFileContext(x, y, item, driveId) {
     const menu = $('#context-menu');
     menu.innerHTML = '<button data-action="open">↗&nbsp; Open</button><button data-action="rename" disabled>✎&nbsp; Rename</button><hr><button data-action="properties">ⓘ&nbsp; Properties</button>';
     menu.hidden = false; menu.style.left = Math.min(x, innerWidth - 190) + 'px'; menu.style.top = Math.min(y, innerHeight - 160) + 'px';
-    $('[data-action="open"]', menu).onclick = () => { menu.hidden = true; item.type === 'dir' ? openApp('explorer-c', { path: item.path }) : (item.name.toLowerCase().endsWith('.exe.html') ? openHtmlApp(item) : window.open(item.url, '_blank', 'noopener')); };
+    $('[data-action="open"]', menu).onclick = () => { menu.hidden = true; item.type === 'dir' ? openApp(driveId, { path: item.path }) : (item.name.toLowerCase().endsWith('.exe.html') ? openHtmlApp(item) : window.open(item.url, '_blank', 'noopener')); };
     $('[data-action="properties"]', menu).onclick = () => { menu.hidden = true; showToast(item.name + ' · ' + (item.type === 'dir' ? 'Folder' : formatBytes(item.size))); };
 }
 
