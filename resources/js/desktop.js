@@ -381,7 +381,11 @@ function updateClock() {
 }
 function refreshDesktop() { showToast('Desktop refreshed'); }
 
-$$('[data-launch]').forEach(button => button.addEventListener('click', () => openApp(button.dataset.launch)));
+// Delegate launches from the document so desktop, Start, and taskbar shortcuts all work reliably.
+document.addEventListener('click', event => {
+    const launcher = event.target.closest('[data-launch]');
+    if (launcher) openApp(launcher.dataset.launch);
+});
 $('#start-button').addEventListener('click', () => toggleFlyout('start-menu'));
 $('#search-button').addEventListener('click', () => toggleFlyout('search-panel'));
 $('#tray-expand').addEventListener('click', () => toggleFlyout('quick-panel'));
