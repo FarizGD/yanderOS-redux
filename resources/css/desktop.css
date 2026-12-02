@@ -21,7 +21,7 @@ button { border: 0; cursor: pointer; color: inherit; }
 .boot-spinner { width: 28px; height: 28px; border: 3px solid #ffffff40; border-top-color: white; border-radius: 50%; animation: spin .8s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 .desktop { position: fixed; inset: 0; overflow: hidden; background: #142b59; }
-.wallpaper { position: absolute; inset: 0; overflow: hidden; background: radial-gradient(ellipse at 70% 44%, #315eae 0, transparent 34%), radial-gradient(ellipse at 62% 54%, #24508d 0, transparent 47%), linear-gradient(135deg, #0b1734, #183c78 52%, #111d3d); }
+.wallpaper { position: absolute; pointer-events: none; inset: 0; overflow: hidden; background: radial-gradient(ellipse at 70% 44%, #315eae 0, transparent 34%), radial-gradient(ellipse at 62% 54%, #24508d 0, transparent 47%), linear-gradient(135deg, #0b1734, #183c78 52%, #111d3d); }
 .wallpaper::before, .wallpaper::after { content: ""; position: absolute; width: 70vw; height: 70vw; border-radius: 50%; filter: blur(1px); }
 .wallpaper::before { right: -24vw; top: 8vh; background: radial-gradient(circle at 30% 30%, #8ebcff80, #3978c840 42%, transparent 68%); box-shadow: inset 0 0 90px #b9d7ff30; }
 .wallpaper::after { right: 4vw; top: 20vh; width: 42vw; height: 42vw; background: radial-gradient(circle at 35% 35%, #8bbcff30, #1d4f9980 55%, transparent 70%); }
@@ -29,8 +29,8 @@ button { border: 0; cursor: pointer; color: inherit; }
 .orb-one { width: 40vw; height: 40vw; right: 8vw; top: 20vh; background: #5d9df7; }
 .orb-two { width: 22vw; height: 22vw; right: 28vw; top: 35vh; background: #6b8ff0; opacity: .25; }
 .wallpaper-glow { position: absolute; inset: 0; background: linear-gradient(115deg, #07132955, transparent 65%); }
-.desktop-icons { position: absolute; inset: 14px auto calc(var(--taskbar-height) + 12px) 12px; display: flex; flex-direction: column; flex-wrap: wrap; align-content: flex-start; gap: 8px; }
-.desktop-icon { width: 88px; min-height: 94px; padding: 7px 4px; display: flex; flex-direction: column; align-items: center; gap: 5px; color: white; text-shadow: 0 1px 4px #000; border: 1px solid transparent; border-radius: 5px; background: transparent; }
+.desktop-icons { position: absolute; z-index: 20; pointer-events: auto; inset: 14px auto calc(var(--taskbar-height) + 12px) 12px; display: flex; flex-direction: column; flex-wrap: wrap; align-content: flex-start; gap: 8px; }
+.desktop-icon { position: relative; z-index: 1; pointer-events: auto; touch-action: manipulation; width: 88px; min-height: 94px; padding: 7px 4px; display: flex; flex-direction: column; align-items: center; gap: 5px; color: white; text-shadow: 0 1px 4px #000; border: 1px solid transparent; border-radius: 5px; background: transparent; }
 .desktop-icon:hover, .desktop-icon:focus-visible { background: #ffffff24; border-color: #ffffff2b; outline: none; }
 .desktop-icon-art { height: 48px; display: grid; place-items: center; font-size: 34px; filter: drop-shadow(0 2px 3px #0005); }
 .icon-pc { color: #a9d5ff; }.icon-folder { font-size: 36px; }.icon-bin { color: #d6e9ff; font-size: 42px; }.icon-note { color: #cbe3ff; font-size: 38px; }
