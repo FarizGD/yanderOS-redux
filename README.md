@@ -10,34 +10,35 @@ https://farizgd.github.io/yanderOS-redux/
 
 - Windows 11-inspired desktop, wallpaper, Start menu, taskbar, system tray, quick settings, and context menu.
 - Draggable, resizable, maximizable, minimizable application windows.
-- Static C: and D: drives, generated from files in `public/drive/c/` and `public/drive/d/`.
+- Static C: and D: drives, populated from `storage/app/public/c/` and `storage/app/public/d/` during the GitHub Actions build.
 - Built-in Notepad, Settings, Terminal, Calculator, and media viewer.
 - HTML application packages: place `MyApp.exe.html` in either drive. Explorer displays it as `MyApp.exe`; double-click launches it in its own desktop window.
 - HTML app packages run in a sandboxed iframe. They are web apps, not native Windows executables.
-- GitHub Actions builds and deploys the site to GitHub Pages whenever `main` is updated.
+- GitHub Actions copies the drive folders, generates the drive manifest, builds the site, and deploys it to GitHub Pages whenever `main` is updated.
 
 ## Add files and applications
 
-Put files into either static drive directory:
+Put your files into these source directories in the repository:
 
-- `public/drive/c/` for C:
-- `public/drive/d/` for D:
+- `storage/app/public/c/` for C:
+- `storage/app/public/d/` for D:
 
-Keep your folder structure. The build script generates `public/drive-manifest.json` automatically, and Vite copies the files into the published site.
+Keep your folder structure. On every Actions build, the workflow copies these directories into `public/drive/c/` and `public/drive/d/`. The build script then generates `public/drive-manifest.json`, and Vite copies the files into the published site.
 
 Example:
 
 ```text
-public/
-  drive/
-    c/
-      Apps/
-        HelloWorld.exe.html
-      Documents/
-        readme.txt
-    d/
-      Games/
-        MyGame.exe.html
+storage/
+  app/
+    public/
+      c/
+        Apps/
+          HelloWorld.exe.html
+        Documents/
+          readme.txt
+      d/
+        Games/
+          MyGame.exe.html
 ```
 
 To create an application package, make a regular HTML document and name it with the double extension `MyApp.exe.html`. The iframe sandbox allows scripts, forms, dialogs, and downloads, but does not grant same-origin access to the parent desktop or top-level navigation.
@@ -59,7 +60,7 @@ npx vite preview --host 0.0.0.0
 
 ## Deployment
 
-The workflow in `.github/workflows/pages.yml` builds the static site and deploys the `dist/` directory. In the repository settings, open **Settings → Pages** and select **GitHub Actions** as the build and deployment source if it is not already selected.
+The workflow in `.github/workflows/pages.yml` copies the drive source directories, builds the static site, and deploys the `dist/` directory. In the repository settings, open **Settings → Pages** and select **GitHub Actions** as the build and deployment source if it is not already selected.
 
 Every push to `main` triggers a deployment. You can also run it manually from the Actions tab.
 
