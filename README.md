@@ -1,53 +1,68 @@
 # yanderOS
 
-A browser-based desktop environment inspired by Windows 11, built with Laravel 12, Vite, and vanilla JavaScript.
+A static, browser-based desktop environment inspired by Windows 11. Built with vanilla JavaScript, CSS, and Vite. It runs entirely on GitHub Pages. No PHP, Laravel, database, API server, or backend is required.
+
+## Live site
+
+https://farizgd.github.io/yanderOS-redux/
 
 ## Features
 
 - Windows 11-inspired desktop, wallpaper, Start menu, taskbar, system tray, quick settings, and context menu.
 - Draggable, resizable, maximizable, minimizable application windows.
-- File Explorer for virtual **C:** and **D:** drives.
+- Static C: and D: drives, generated from files in `public/drive/c/` and `public/drive/d/`.
 - Built-in Notepad, Settings, Terminal, Calculator, and media viewer.
-- HTML application packages: put a file named `MyApp.exe.html` in either drive. Explorer displays it as `MyApp.exe`; double-click launches it in its own desktop window.
+- HTML application packages: place `MyApp.exe.html` in either drive. Explorer displays it as `MyApp.exe`; double-click launches it in its own desktop window.
 - HTML app packages run in a sandboxed iframe. They are web apps, not native Windows executables.
+- GitHub Actions builds and deploys the site to GitHub Pages whenever `main` is updated.
 
-## Requirements
+## Add files and applications
 
-- PHP 8.2+
-- Composer
-- Node.js and npm
+Put files into either static drive directory:
 
-## Setup
+- `public/drive/c/` for C:
+- `public/drive/d/` for D:
 
-```bash
-composer install
-npm install
-cp .env.example .env
-php artisan key:generate
-php artisan storage:link
-npm run build
-php artisan serve
-```
+Keep your folder structure. The build script generates `public/drive-manifest.json` automatically, and Vite copies the files into the published site.
 
-Open http://localhost:8000.
-
-## Virtual drives
-
-| Drive | Storage location |
-|---|---|
-| C: | `storage/app/public/c/` |
-| D: | `storage/app/public/` |
-
-Files and folders placed in these locations appear in their corresponding File Explorer windows. The D: root hides the internal `c/` directory.
-
-## Creating an app package
-
-Create a regular HTML document and save it with the double extension:
+Example:
 
 ```text
-HelloWorld.exe.html
+public/
+  drive/
+    c/
+      Apps/
+        HelloWorld.exe.html
+      Documents/
+        readme.txt
+    d/
+      Games/
+        MyGame.exe.html
 ```
 
-Place it anywhere under either virtual drive. Explorer will show `HelloWorld.exe`. Double-click it to launch the HTML document in a managed desktop window.
+To create an application package, make a regular HTML document and name it with the double extension `MyApp.exe.html`. The iframe sandbox allows scripts, forms, dialogs, and downloads, but does not grant same-origin access to the parent desktop or top-level navigation.
 
-The iframe sandbox permits scripts, forms, dialogs, and downloads, but does not grant same-origin access to the parent desktop or top-level navigation.
+## Local development
+
+Requirements: Node.js 20.19+ or 22.12+.
+
+```bash
+npm install
+npm run build
+```
+
+The generated website is in `dist/`. To preview the production build:
+
+```bash
+npx vite preview --host 0.0.0.0
+```
+
+## Deployment
+
+The workflow in `.github/workflows/pages.yml` builds the static site and deploys the `dist/` directory. In the repository settings, open **Settings → Pages** and select **GitHub Actions** as the build and deployment source if it is not already selected.
+
+Every push to `main` triggers a deployment. You can also run it manually from the Actions tab.
+
+## Limitations
+
+GitHub Pages is static hosting. Files are read-only website assets, so Explorer cannot upload, rename, delete, or persistently edit files on the hosted drives. Notepad can download edited text as a new file. Browser local storage is available for client-side preferences only.

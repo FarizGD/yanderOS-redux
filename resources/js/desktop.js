@@ -1,6 +1,17 @@
 const $ = (selector, root = document) => root.querySelector(selector);
 const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
-const DATA = JSON.parse($('#os-data').textContent);
+const DATA = { baseUrl: import.meta.env.BASE_URL };
+let driveManifestPromise;
+function getDriveManifest() {
+    if (!driveManifestPromise) {
+        driveManifestPromise = fetch(DATA.baseUrl + 'drive-manifest.json')
+            .then(response => {
+                if (!response.ok) throw new Error('Drive manifest unavailable');
+                return response.json();
+            });
+    }
+    return driveManifestPromise;
+}
 const windowsRoot = $('#windows');
 const desktop = $('#desktop');
 let zIndex = 20;
@@ -180,12 +191,11 @@ function openApp(id, options = {}) {
     if (id === 'settings') return openSettings();
     if (id === 'terminal') return openTerminal();
     if (id === 'calculator') return openCalculator();
-    if (id === 'about') return makeWindow({ id, title: TITLES[id], width: 520, height: 430, content: '<div class="about-app"><div class="about-logo">▦</div><h1>yanderOS</h1><p class="muted">A browser-based desktop experience.</p><dl><div><dt>Edition</dt><dd>Windows 11 inspired</dd></div><div><dt>Version</dt><dd>1.0.0</dd></div><div><dt>Runtime</dt><dd>Laravel + Vite</dd></div><div><dt>App packages</dt><dd>.exe.html</dd></div></dl><p class="muted">Built for exploration. Not an actual Windows installation.</p></div>' });
+    if (id === 'about') return makeWindow({ id, title: TITLES[id], width: 520, height: 430, content: '<div class="about-app"><div class="about-logo">▦</div><h1>yanderOS</h1><p class="muted">A browser-based desktop experience.</p><dl><div><dt>Edition</dt><dd>Windows 11 inspired</dd></div><div><dt>Version</dt><dd>1.0.0</dd></div><div><dt>Runtime</dt><dd>Static web app</dd></div><div><dt>App packages</dt><dd>.exe.html</dd></div></dl><p class="muted">Built for exploration. Not an actual Windows installation.</p></div>' });
 }
 
 function openExplorer(id, path = '') {
     const drive = id === 'explorer-c' ? 'C:' : 'D:';
-    const api = id === 'explorer-c' ? DATA.cDriveUrl : DATA.dDriveUrl;
     const win = makeWindow({ id, title: drive, icon: '📁', width: 940, height: 620, className: 'explorer-window', content: `
         <div class="explorer-toolbar"><button class="explorer-up" title="Up one level">↑</button><div class="explorer-address">💻 <span>${drive}</span><b id="path-label">\\</b></div><input class="explorer-filter" type="search" placeholder="Search this folder"></div>
         <div class="explorer-layout"><aside class="explorer-nav"><button class="nav-entry selected" data-root>▣&nbsp; ${drive}</button><button class="nav-entry" data-open-settings>⚙&nbsp; Settings</button></aside><div class="file-area"><div class="file-grid"></div><div class="file-empty" hidden>This folder is empty.</div></div></div>
@@ -197,14 +207,18 @@ function openExplorer(id, path = '') {
         currentPath = nextPath;
         grid.innerHTML = '<div class="loading-files">Loading folder…</div>';
         try {
-            const response = await fetch(api + '?path=' + encodeURIComponent(currentPath), { headers: { Accept: 'application/json' } });
-            if (!response.ok) throw new Error('HTTP ' + response.status);
-            const data = await response.json();
-            items = data.items || [];
+            const manifest = await getDriveManifest();
+            const driveKey = id === 'explorer-c' ? 'c' : 'd';
+            items = (manifest[driveKey] || [])
+                .filter(item => {
+                    const parent = item.path.includes('/') ? item.path.slice(0, item.path.lastIndexOf('/')) : '';
+                    return parent === currentPath;
+                })
+                .map(item => ({ ...item, url: item.url ? DATA.baseUrl + item.url : '' }));
             label.textContent = currentPath ? '\\' + currentPath.replaceAll('/', '\\') : '\\';
             render();
         } catch (error) {
-            grid.innerHTML = '<div class="file-error">Could not load this drive. Check storage permissions and try again.</div>';
+            grid.innerHTML = '<div class="file-error">Could not load this drive. Refresh the page and try again.</div>';
             count.textContent = 'Unavailable';
         }
     };

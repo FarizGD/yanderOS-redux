@@ -1,6 +1,0 @@
-# User-uploaded media should not be committed
-gallery/uploads/
-
-# Ignore hidden files except .gitignore
-.*
-!.gitignore
