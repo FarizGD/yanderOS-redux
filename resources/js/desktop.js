@@ -187,7 +187,7 @@ function openExplorer(id, path = '') {
     const drive = id === 'explorer-c' ? 'C:' : 'D:';
     const api = id === 'explorer-c' ? DATA.cDriveUrl : DATA.dDriveUrl;
     const win = makeWindow({ id, title: drive, icon: '📁', width: 940, height: 620, className: 'explorer-window', content: `
-        <div class="explorer-toolbar"><button class="explorer-up" title="Up one level">↑</button><div class="explorer-address">💻 <span>${drive}:</span><b id="path-label">\</b></div><input class="explorer-filter" type="search" placeholder="Search this folder"></div>
+        <div class="explorer-toolbar"><button class="explorer-up" title="Up one level">↑</button><div class="explorer-address">💻 <span>${drive}:</span><b id="path-label">\\</b></div><input class="explorer-filter" type="search" placeholder="Search this folder"></div>
         <div class="explorer-layout"><aside class="explorer-nav"><button class="nav-entry selected" data-root>▣&nbsp; ${drive}</button><button class="nav-entry" data-open-settings>⚙&nbsp; Settings</button></aside><div class="file-area"><div class="file-grid"></div><div class="file-empty" hidden>This folder is empty.</div></div></div>
         <div class="explorer-status"><span class="item-count">Loading…</span><span class="selected-name"></span></div>` });
     const grid = $('.file-grid', win), empty = $('.file-empty', win), label = $('#path-label', win);
