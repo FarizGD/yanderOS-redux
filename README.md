@@ -1,83 +1,53 @@
-# Galeri Sekolah OS
+# yanderOS
 
-Aplikasi galeri sekolah bergaya desktop OS (Windows 7-like) berbasis Laravel 12 + Vite.
-Ditujukan untuk **SMK TI Dwiguna**.
+A browser-based desktop environment inspired by Windows 11, built with Laravel 12, Vite, and vanilla JavaScript.
 
-## Fitur
+## Features
 
-- Desktop environment imersif: window manager, taskbar, start menu, terminal (`gso-sh`), notepad, guestbook, pengaturan.
-- Galeri media dengan album per kompetensi keahlian (MPLB, PPLG, TKRO, TBSM), like, dan komentar.
-- Drive explorer:
-  - **C:** → `storage/app/public/c/` (file sistem, bisa diisi sendiri)
-  - **D:** → `storage/app/public/` (file media & dokumen)
-- Panel admin untuk upload foto, kelola album, dan moderasi komentar.
-- Easter egg: ketik `osver` di terminal untuk membuka window kredit.
+- Windows 11-inspired desktop, wallpaper, Start menu, taskbar, system tray, quick settings, and context menu.
+- Draggable, resizable, maximizable, minimizable application windows.
+- File Explorer for virtual **C:** and **D:** drives.
+- Built-in Notepad, Settings, Terminal, Calculator, and media viewer.
+- HTML application packages: put a file named `MyApp.exe.html` in either drive. Explorer displays it as `MyApp.exe`; double-click launches it in its own desktop window.
+- HTML app packages run in a sandboxed iframe. They are web apps, not native Windows executables.
 
-## Kebutuhan
+## Requirements
 
-- PHP ^8.2 + ekstensi Laravel standar
+- PHP 8.2+
 - Composer
-- Node.js + npm
-- MariaDB atau MySQL
+- Node.js and npm
 
 ## Setup
 
 ```bash
-# 1. Install dependency PHP & JS
 composer install
 npm install
-
-# 2. Siapkan environment
 cp .env.example .env
 php artisan key:generate
-
-# 3. Atur database di .env, contoh:
-#    DB_CONNECTION=mariadb
-#    DB_HOST=127.0.0.1
-#    DB_PORT=3306
-#    DB_DATABASE=galeri_sekolah
-#    DB_USERNAME=root
-#    DB_PASSWORD=
-
-# 4. Buat database kosong, lalu migrasi + seed
-php artisan migrate:fresh --seed
-
-# 5. Link storage publik (/storage -> storage/app/public)
 php artisan storage:link
-
-# 6. Build asset frontend
 npm run build
-# atau untuk development dengan hot reload:
-# npm run dev
-
-# 7. Jalankan server
 php artisan serve
 ```
 
-Buka http://localhost:8000
+Open http://localhost:8000.
 
-## Admin
+## Virtual drives
 
-`php artisan migrate:fresh --seed` menjalankan `AdminSeeder` yang membuat akun admin:
-
-- Email: `admin@galeri.test`
-- Password: `admin123`
-
-**Penting:** ganti password/hapus akun ini sebelum deploy. Akses admin di `/admin`.
-
-## Struktur media
-
-| Lokasi | Fungsi |
+| Drive | Storage location |
 |---|---|
-| `storage/app/public/gallery/` | Foto galeri (dipakai aplikasi Galeri) |
-| `storage/app/public/gallery/uploads/` | Upload dari panel admin |
-| `storage/app/public/c/` | Isi drive **C:** di desktop |
-| `storage/app/public/` (lainnya) | Isi drive **D:** di desktop |
+| C: | `storage/app/public/c/` |
+| D: | `storage/app/public/` |
 
-File di `storage/app/public/c` dan `storage/app/public` otomatis muncul di explorer C: dan D:.
+Files and folders placed in these locations appear in their corresponding File Explorer windows. The D: root hides the internal `c/` directory.
 
-## Testing
+## Creating an app package
 
-```bash
-php artisan test
+Create a regular HTML document and save it with the double extension:
+
+```text
+HelloWorld.exe.html
 ```
+
+Place it anywhere under either virtual drive. Explorer will show `HelloWorld.exe`. Double-click it to launch the HTML document in a managed desktop window.
+
+The iframe sandbox permits scripts, forms, dialogs, and downloads, but does not grant same-origin access to the parent desktop or top-level navigation.
