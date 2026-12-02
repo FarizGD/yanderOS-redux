@@ -1,0 +1,734 @@
+/* =========================================================================
+   Galeri Sekolah — panel admin
+   ========================================================================= */
+
+body.admin-page {
+    overflow: auto;
+    min-height: 100%;
+    background:
+        radial-gradient(circle at 15% 10%, rgba(255, 95, 162, 0.22), transparent 34%),
+        radial-gradient(circle at 85% 0%, rgba(124, 92, 255, 0.2), transparent 30%),
+        linear-gradient(160deg, #24142f 0%, #41254b 46%, #6b3a5f 100%);
+    color: var(--ink);
+    user-select: text;
+    padding-bottom: 40px;
+}
+
+body.admin-page::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    background-image:
+        linear-gradient(rgba(253, 245, 234, 0.035) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(253, 245, 234, 0.035) 1px, transparent 1px);
+    background-size: 44px 44px;
+    z-index: 0;
+}
+
+.admin-page a {
+    color: inherit;
+    text-decoration: none;
+}
+
+.admin-page input,
+.admin-page textarea,
+.admin-page select {
+    font-family: var(--font-body);
+    color: var(--ink);
+    background: #fffaf3;
+    border: 2px solid var(--ink);
+    border-radius: 4px;
+    padding: 9px 11px;
+    font-size: 14px;
+    width: 100%;
+}
+
+.admin-page input:focus,
+.admin-page textarea:focus,
+.admin-page select:focus {
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
+}
+
+.admin-page textarea {
+    resize: vertical;
+    min-height: 64px;
+}
+
+.admin-page input[type='color'] {
+    padding: 4px;
+    height: 42px;
+    cursor: pointer;
+}
+
+.admin-page input[type='file'] {
+    padding: 7px;
+    font-size: 13px;
+    background: #fffaf3;
+}
+
+.admin-page input[type='checkbox'] {
+    width: auto;
+    accent-color: var(--accent-2);
+}
+
+/* ------------------------------ topbar ------------------------------ */
+
+.admin-topbar {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 18px;
+    padding: 12px clamp(16px, 4vw, 46px);
+    background: rgba(253, 245, 234, 0.94);
+    border-bottom: 3px solid var(--ink);
+    box-shadow: 0 4px 0 rgba(12, 3, 20, 0.25);
+    backdrop-filter: blur(6px);
+}
+
+.admin-brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-family: var(--font-pixel);
+    font-size: 13px;
+    letter-spacing: 0.03em;
+}
+
+.admin-brand img {
+    width: 34px;
+    height: 34px;
+}
+
+.admin-brand b {
+    color: var(--accent-2);
+}
+
+.admin-nav {
+    display: flex;
+    align-items: center;
+    gap: 18px;
+    font-size: 13px;
+}
+
+.admin-nav a {
+    padding-bottom: 2px;
+    border-bottom: 2px solid transparent;
+}
+
+.admin-nav a:hover {
+    border-color: var(--accent);
+}
+
+.admin-user {
+    font-family: var(--font-pixel);
+    font-size: 10px;
+    color: var(--muted);
+}
+
+/* ------------------------------ layout ------------------------------ */
+
+.admin-main {
+    position: relative;
+    z-index: 1;
+    width: min(1180px, calc(100% - 32px));
+    margin: 30px auto 0;
+    display: flex;
+    flex-direction: column;
+    gap: 22px;
+}
+
+.admin-head {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 20px;
+    flex-wrap: wrap;
+    color: var(--paper);
+    text-shadow: 0 2px 0 rgba(12, 3, 20, 0.35);
+}
+
+.admin-head h1 {
+    margin: 6px 0 4px;
+    font-family: var(--font-pixel);
+    font-size: clamp(22px, 3vw, 32px);
+    letter-spacing: 0.02em;
+}
+
+.admin-head p {
+    margin: 0;
+    max-width: 60ch;
+    color: rgba(253, 245, 234, 0.82);
+    font-size: 13.5px;
+}
+
+.admin-eyebrow {
+    display: inline-block;
+    font-family: var(--font-pixel);
+    font-size: 9px;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--accent);
+}
+
+.admin-head .btn {
+    background: var(--paper);
+    color: var(--ink);
+}
+
+.admin-flash {
+    padding: 12px 16px;
+    border: 2px solid var(--ink);
+    border-radius: 5px;
+    background: #d9f7e3;
+    font-size: 13.5px;
+    box-shadow: 3px 3px 0 rgba(12, 3, 20, 0.28);
+}
+
+.admin-flash-error {
+    background: #ffe0e6;
+    color: #8b1d3d;
+}
+
+/* ------------------------------ stats ------------------------------ */
+
+.admin-stats {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 12px;
+}
+
+.admin-stat {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 14px 16px;
+    border: 2px solid var(--ink);
+    border-radius: 5px;
+    background: var(--paper);
+    box-shadow: 4px 4px 0 rgba(12, 3, 20, 0.3);
+}
+
+.admin-stat strong {
+    font-family: var(--font-pixel);
+    font-size: 24px;
+    line-height: 1;
+    color: var(--accent-2);
+}
+
+.admin-stat span {
+    font-family: var(--font-pixel);
+    font-size: 8.5px;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--muted);
+}
+
+.admin-stat-muted strong {
+    color: #8d7488;
+}
+
+/* ------------------------------ panels ------------------------------ */
+
+.admin-panel {
+    padding: 20px;
+    border: 2px solid var(--ink);
+    border-radius: 6px;
+    background: var(--paper);
+    box-shadow: 6px 6px 0 rgba(12, 3, 20, 0.32);
+}
+
+.admin-panel-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 16px;
+    margin-bottom: 16px;
+}
+
+.admin-panel-head h2 {
+    margin: 0 0 4px;
+    font-family: var(--font-pixel);
+    font-size: 15px;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+}
+
+.admin-panel-head p {
+    margin: 0;
+    color: var(--ink-2);
+    font-size: 13px;
+}
+
+.admin-empty {
+    margin: 0;
+    padding: 16px;
+    border: 2px dashed rgba(42, 21, 48, 0.3);
+    border-radius: 5px;
+    color: var(--muted);
+    font-size: 13px;
+    text-align: center;
+}
+
+/* ------------------------------ albums ------------------------------ */
+
+.admin-albums {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+    gap: 10px;
+}
+
+.admin-album {
+    display: flex;
+    align-items: center;
+    gap: 11px;
+    padding: 11px 12px;
+    border: 2px solid rgba(42, 21, 48, 0.28);
+    border-radius: 5px;
+    background: #fffaf3;
+}
+
+.admin-album-dot {
+    flex: 0 0 14px;
+    width: 14px;
+    height: 14px;
+    border: 2px solid var(--ink);
+    border-radius: 50%;
+}
+
+.admin-album-text {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    flex: 1;
+}
+
+.admin-album-text strong {
+    font-size: 14px;
+}
+
+.admin-album-text small {
+    color: var(--muted);
+    font-size: 12px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.admin-badge {
+    flex: 0 0 auto;
+    padding: 2px 8px;
+    border: 2px solid rgba(42, 21, 48, 0.35);
+    border-radius: 999px;
+    background: var(--paper-2);
+    font-family: var(--font-pixel);
+    font-size: 8px;
+    letter-spacing: 0.04em;
+    white-space: nowrap;
+}
+
+.admin-badge-warn {
+    background: #ffe0e6;
+    color: #8b1d3d;
+}
+
+/* ------------------------------ forms ------------------------------ */
+
+.admin-details {
+    margin-top: 14px;
+    border-top: 2px dashed rgba(42, 21, 48, 0.22);
+    padding-top: 12px;
+}
+
+.admin-details summary {
+    font-family: var(--font-pixel);
+    font-size: 10px;
+    letter-spacing: 0.05em;
+    cursor: pointer;
+    color: var(--accent-2);
+}
+
+.admin-form {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin-top: 12px;
+}
+
+.admin-form label {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    font-size: 12.5px;
+    flex: 1 1 200px;
+    min-width: 0;
+}
+
+.admin-form label > span {
+    font-family: var(--font-pixel);
+    font-size: 8.5px;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--ink-2);
+}
+
+.admin-form label > span small {
+    text-transform: none;
+    letter-spacing: 0;
+    color: var(--muted);
+}
+
+.admin-form-wide {
+    flex: 1 1 100%;
+}
+
+.admin-form-color {
+    flex: 0 1 130px;
+}
+
+.admin-form > .btn {
+    align-self: flex-end;
+    min-height: 42px;
+}
+
+/* ------------------------------ photos ------------------------------ */
+
+.admin-photos {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+    gap: 14px;
+}
+
+.admin-photo {
+    position: relative;
+    margin: 0;
+    border: 2px solid var(--ink);
+    border-radius: 4px;
+    overflow: hidden;
+    background: #fffaf3;
+    box-shadow: 3px 3px 0 rgba(42, 21, 48, 0.24);
+    display: flex;
+    flex-direction: column;
+}
+
+.admin-photo img,
+.admin-photo video {
+    display: block;
+    width: 100%;
+    aspect-ratio: 4 / 3;
+    object-fit: cover;
+    border-bottom: 2px solid var(--ink);
+    background: var(--paper-2);
+}
+
+.admin-photo video {
+    background: #180d22;
+}
+
+.admin-photo-kind {
+    position: absolute;
+    top: 8px;
+    left: 8px;
+    padding: 2px 7px;
+    border: 2px solid var(--ink);
+    border-radius: 999px;
+    background: rgba(253, 245, 234, 0.92);
+    font-family: var(--font-pixel);
+    font-size: 7.5px;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    color: var(--accent-2);
+}
+
+.admin-photo figcaption {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    padding: 10px;
+    font-size: 12.5px;
+}
+
+.admin-photo figcaption strong {
+    font-size: 13.5px;
+    line-height: 1.2;
+}
+
+.admin-photo figcaption small {
+    color: var(--muted);
+    font-size: 11.5px;
+}
+
+.admin-photo-meta {
+    font-family: var(--font-pixel);
+    font-size: 9px;
+    color: var(--accent-2);
+}
+
+.admin-photo figcaption form {
+    margin-top: 4px;
+}
+
+/* ---------------------------- comments ---------------------------- */
+
+.admin-comments {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.admin-comment {
+    padding: 12px 14px;
+    border: 2px solid rgba(42, 21, 48, 0.25);
+    border-radius: 5px;
+    background: #fffaf3;
+}
+
+.admin-comment.is-hidden {
+    opacity: 0.66;
+    background: #f2e7ee;
+    border-style: dashed;
+}
+
+.admin-comment-head {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    font-size: 12.5px;
+}
+
+.admin-comment-head strong {
+    font-size: 13.5px;
+}
+
+.admin-comment-head span {
+    color: var(--muted);
+}
+
+.admin-comment-head span b {
+    color: var(--ink-2);
+}
+
+.admin-comment-head time {
+    margin-left: auto;
+    font-family: var(--font-pixel);
+    font-size: 8px;
+    letter-spacing: 0.04em;
+    color: var(--muted);
+}
+
+.admin-comment p {
+    margin: 7px 0 0;
+    font-size: 13.5px;
+    line-height: 1.5;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+.admin-comment-actions {
+    display: flex;
+    gap: 14px;
+    margin-top: 8px;
+}
+
+.admin-link {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--accent-2);
+    font-family: var(--font-pixel);
+    font-size: 9px;
+    letter-spacing: 0.05em;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    cursor: pointer;
+}
+
+.admin-link.danger {
+    color: #b3123f;
+}
+
+.admin-link:hover {
+    filter: brightness(1.2);
+}
+
+/* ------------------------------ footer ------------------------------ */
+
+.admin-footer {
+    position: relative;
+    z-index: 1;
+    width: min(1180px, calc(100% - 32px));
+    margin: 30px auto 0;
+    display: flex;
+    justify-content: space-between;
+    gap: 16px;
+    flex-wrap: wrap;
+    padding-top: 14px;
+    border-top: 1px solid rgba(253, 245, 234, 0.25);
+    color: rgba(253, 245, 234, 0.66);
+    font-family: var(--font-pixel);
+    font-size: 8.5px;
+    letter-spacing: 0.05em;
+}
+
+.admin-footer-note {
+    color: rgba(253, 245, 234, 0.5);
+}
+
+/* ------------------------------ login ------------------------------ */
+
+.admin-page-login {
+    display: grid;
+    place-items: center;
+    min-height: 100vh;
+    padding: 24px;
+}
+
+.admin-login-wrap {
+    position: relative;
+    z-index: 1;
+    width: min(430px, 100%);
+}
+
+.admin-login-card {
+    display: flex;
+    flex-direction: column;
+    padding: 28px 26px 22px;
+    border: 2px solid var(--ink);
+    border-radius: 7px;
+    background: var(--paper);
+    box-shadow: 9px 9px 0 rgba(12, 3, 20, 0.4);
+}
+
+.admin-login-logo {
+    width: 58px;
+    height: 58px;
+    margin-bottom: 10px;
+    filter: drop-shadow(2px 3px 0 rgba(42, 21, 48, 0.24));
+}
+
+.admin-login-card h1 {
+    margin: 4px 0 6px;
+    font-family: var(--font-pixel);
+    font-size: 24px;
+    letter-spacing: 0.02em;
+}
+
+.admin-login-sub {
+    margin: 0 0 16px;
+    color: var(--ink-2);
+    font-size: 13px;
+    line-height: 1.5;
+}
+
+.admin-login-form {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.admin-login-form label {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    font-size: 13px;
+}
+
+.admin-login-form label > span {
+    font-family: var(--font-pixel);
+    font-size: 8.5px;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--ink-2);
+}
+
+.admin-check {
+    flex-direction: row !important;
+    align-items: center;
+    gap: 8px !important;
+    font-size: 12.5px !important;
+}
+
+.admin-submit {
+    margin-top: 4px;
+    justify-content: center;
+    font-size: 14px;
+}
+
+.admin-demo {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    margin-top: 16px;
+    padding: 9px 11px;
+    border: 2px dashed rgba(42, 21, 48, 0.3);
+    border-radius: 4px;
+    font-size: 12px;
+    color: var(--ink-2);
+    background: var(--paper-2);
+}
+
+.admin-demo strong {
+    font-family: var(--font-pixel);
+    font-size: 8.5px;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    color: var(--accent-2);
+}
+
+.admin-back {
+    margin-top: 14px;
+    font-family: var(--font-pixel);
+    font-size: 9px;
+    letter-spacing: 0.04em;
+    color: var(--muted) !important;
+    text-align: center;
+}
+
+.admin-back:hover {
+    color: var(--accent-2) !important;
+}
+
+/* ------------------------------ responsive ------------------------------ */
+
+@media (max-width: 900px) {
+    .admin-stats {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+
+    .admin-topbar {
+        flex-wrap: wrap;
+    }
+}
+
+@media (max-width: 640px) {
+    .admin-stats {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .admin-albums {
+        grid-template-columns: 1fr;
+    }
+
+    .admin-panel {
+        padding: 14px;
+    }
+
+    .admin-nav {
+        gap: 12px;
+        flex-wrap: wrap;
+        font-size: 12px;
+    }
+
+    .admin-user {
+        display: none;
+    }
+
+    .admin-main {
+        margin-top: 20px;
+    }
+}
