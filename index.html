@@ -8,6 +8,17 @@
     <title>yanderOS | Windows 11 Desktop</title>
     <link rel="icon" href="./icons/folder.svg" type="image/svg+xml">
     <link rel="stylesheet" href="./resources/css/app.css">
+    <script>
+        // Boot-screen failsafe: never leave the desktop hidden if the app module fails to initialize.
+        window.setTimeout(() => {
+            document.body.classList.remove('os-booting');
+            const boot = document.getElementById('boot-screen');
+            if (boot) {
+                boot.classList.add('boot-done');
+                window.setTimeout(() => boot.remove(), 500);
+            }
+        }, 3000);
+    </script>
     <script type="module" src="./resources/js/desktop.js"></script>
 </head>
 <body class="os-booting">
