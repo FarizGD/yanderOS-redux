@@ -431,6 +431,7 @@ document.addEventListener('keydown', event => {
 window.addEventListener('resize', () => {
     $$('.os-window.is-maximized').forEach(win => { win.style.width = ''; win.style.height = ''; });
 });
+window.yanderOSReady = true;
 updateClock(); setInterval(updateClock, 15000);
 setTimeout(() => {
     $('#boot-screen').classList.add('boot-done');
