@@ -9,6 +9,26 @@
     <link rel="icon" href="./icons/folder.svg" type="image/svg+xml">
     <link rel="stylesheet" href="./resources/css/app.css">
     <script>
+        window.addEventListener('error', event => {
+            const show = () => {
+                let panel = document.getElementById('startup-error');
+                if (!panel) {
+                    panel = document.createElement('pre');
+                    panel.id = 'startup-error';
+                    panel.style.cssText = 'position:fixed;z-index:100000;left:12px;right:12px;bottom:72px;max-height:38vh;overflow:auto;padding:14px;border:1px solid #ff8b8b;border-radius:8px;background:#260d18;color:#ffe3e3;font:12px/1.5 monospace;white-space:pre-wrap;user-select:text';
+                    document.body.appendChild(panel);
+                }
+                panel.textContent = 'yanderOS startup error\\n' + (event.message || 'Module failed to load') + '\\n' + (event.filename || '') + ':' + (event.lineno || '');
+            };
+            if (document.body) show(); else document.addEventListener('DOMContentLoaded', show, { once: true });
+        });
+        window.addEventListener('unhandledrejection', event => {
+            const panel = document.getElementById('startup-error') || document.body.appendChild(Object.assign(document.createElement('pre'), { id: 'startup-error' }));
+            panel.style.cssText = 'position:fixed;z-index:100000;left:12px;right:12px;bottom:72px;max-height:38vh;overflow:auto;padding:14px;border:1px solid #ff8b8b;border-radius:8px;background:#260d18;color:#ffe3e3;font:12px/1.5 monospace;white-space:pre-wrap;user-select:text';
+            panel.textContent = 'yanderOS startup promise error\\n' + String(event.reason);
+        });
+    </script>
+    <script>
         // Boot-screen failsafe: never leave the desktop hidden if the app module fails to initialize.
         window.setTimeout(() => {
             document.body.classList.remove('os-booting');
