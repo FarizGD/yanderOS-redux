@@ -5,7 +5,10 @@
  * uploads and installed .ydr packages live in IndexedDB (large binary quota,
  * Blob support). localStorage is still used for tiny preferences in desktop.js.
  */
-import { strFromU8, unzipSync } from 'fflate';
+// Vendored so there is no bare module specifier left for the browser to
+// resolve. A bundler-less page used to fail with "Failed to resolve module
+// specifier fflate" before the desktop could start.
+import { strFromU8, unzipSync } from './vendor/fflate.mjs';
 
 const DB_NAME = 'yanderos';
 const DB_VERSION = 1;
