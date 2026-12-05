@@ -3,10 +3,10 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-    <meta name="theme-color" content="#202a44">
-    <meta name="description" content="yanderOS, a Windows 11-inspired desktop experience in your browser.">
-    <title>yanderOS | Windows 11 Desktop</title>
-    <link rel="icon" href="./icons/folder.svg" type="image/svg+xml">
+    <meta name="theme-color" content="#101828">
+    <meta name="description" content="yanderOS 10 - a Windows 10 inspired desktop that runs HTML application packages (.exe.html) in the browser.">
+    <title>yanderOS 10 | Windows Desktop in the Browser</title>
+    <link rel="icon" href="./icons/explorer.svg" type="image/svg+xml">
     <link rel="stylesheet" href="./resources/css/app.css">
     <script>
         window.addEventListener('error', event => {
@@ -18,14 +18,14 @@
                     panel.style.cssText = 'position:fixed;z-index:100000;left:12px;right:12px;bottom:72px;max-height:38vh;overflow:auto;padding:14px;border:1px solid #ff8b8b;border-radius:8px;background:#260d18;color:#ffe3e3;font:12px/1.5 monospace;white-space:pre-wrap;user-select:text';
                     document.body.appendChild(panel);
                 }
-                panel.textContent = 'yanderOS startup error\\n' + (event.message || 'Module failed to load') + '\\n' + (event.filename || '') + ':' + (event.lineno || '');
+                panel.textContent = 'yanderOS startup error\n' + (event.message || 'Module failed to load') + '\n' + (event.filename || '') + ':' + (event.lineno || '');
             };
             if (document.body) show(); else document.addEventListener('DOMContentLoaded', show, { once: true });
         });
         window.addEventListener('unhandledrejection', event => {
             const panel = document.getElementById('startup-error') || document.body.appendChild(Object.assign(document.createElement('pre'), { id: 'startup-error' }));
             panel.style.cssText = 'position:fixed;z-index:100000;left:12px;right:12px;bottom:72px;max-height:38vh;overflow:auto;padding:14px;border:1px solid #ff8b8b;border-radius:8px;background:#260d18;color:#ffe3e3;font:12px/1.5 monospace;white-space:pre-wrap;user-select:text';
-            panel.textContent = 'yanderOS startup promise error\\n' + String(event.reason);
+            panel.textContent = 'yanderOS startup promise error\n' + String(event.reason);
         });
     </script>
     <script>
@@ -42,72 +42,101 @@
     <script type="module" src="./resources/js/desktop.js"></script>
 </head>
 <body class="os-booting">
-<div id="boot-screen" class="boot-screen" aria-label="Starting yanderOS">
-    <div class="boot-brand"><span class="boot-mark">▦</span><strong>yanderOS</strong></div>
+<div id="boot-screen" class="boot-screen" aria-label="Starting yanderOS 10">
+    <div class="boot-brand"><span class="boot-mark"><i></i><i></i><i></i><i></i></span><strong>yanderOS <em>10</em></strong></div>
     <div class="boot-spinner"></div>
-    <span>Starting</span>
+    <span>Starting Windows</span>
 </div>
-<main id="desktop" class="desktop" aria-label="Windows 11 desktop">
-    <div class="wallpaper" aria-hidden="true"><div class="wallpaper-orb orb-one"></div><div class="wallpaper-orb orb-two"></div><div class="wallpaper-glow"></div></div>
-    <section class="desktop-icons" aria-label="Desktop shortcuts">
-        <button class="desktop-icon" data-launch="explorer-c"><span class="desktop-icon-art icon-pc">▣</span><span>This PC</span></button>
-        <button class="desktop-icon" data-launch="explorer-d"><span class="desktop-icon-art icon-folder">📁</span><span>Data (D:)</span></button>
-        <button class="desktop-icon" data-launch="recycle"><span class="desktop-icon-art icon-bin">♲</span><span>Recycle Bin</span></button>
-        <button class="desktop-icon" data-launch="notepad"><span class="desktop-icon-art icon-note">▤</span><span>Notepad</span></button>
-    </section>
-    <section id="windows" class="windows" aria-live="polite"></section>
-    <section id="start-menu" class="start-menu flyout" hidden>
-        <div class="start-search"><span>⌕</span><input id="start-search-input" type="search" placeholder="Search for apps, settings, and documents"></div>
-        <div class="start-section-head"><strong>Pinned</strong><button type="button" id="all-apps">All apps&nbsp; ›</button></div>
-        <div class="pinned-grid">
-            <button data-launch="explorer-c"><span class="app-icon pc">▣</span><span>File Explorer</span></button>
-            <button data-launch="notepad"><span class="app-icon note">▤</span><span>Notepad</span></button>
-            <button data-launch="settings"><span class="app-icon settings">⚙</span><span>Settings</span></button>
-            <button data-launch="terminal"><span class="app-icon terminal">›_</span><span>Terminal</span></button>
-            <button data-launch="calculator"><span class="app-icon calc">＋</span><span>Calculator</span></button>
-            <button data-launch="about"><span class="app-icon about">ⓘ</span><span>About yanderOS</span></button>
-        </div>
-        <div class="start-section-head recommended-head"><strong>Recommended</strong><span>Recently opened</span></div>
-        <div id="recommended-list" class="recommended-list"><p>Your recent files will appear here.</p></div>
-        <footer class="start-footer"><span class="user-avatar">F</span><strong>Fariz</strong><button id="power-button" title="Power">⏻</button></footer>
-        <div id="all-apps-list" class="all-apps-list" hidden>
-            <button data-launch="explorer-c">File Explorer</button><button data-launch="notepad">Notepad</button>
-            <button data-launch="settings">Settings</button><button data-launch="terminal">Terminal</button>
-            <button data-launch="calculator">Calculator</button><button data-launch="about">About yanderOS</button>
-        </div>
-    </section>
-    <section id="search-panel" class="search-panel flyout" hidden>
-        <div class="start-search"><span>⌕</span><input id="global-search" type="search" placeholder="Search"></div>
-        <div class="search-panel-content"><strong>Start typing to search</strong><p>Find apps and open files on your drives.</p></div>
-    </section>
-    <section id="quick-panel" class="quick-panel flyout" hidden>
-        <div class="quick-grid">
-            <button class="quick-tile active" data-toggle="wifi"><span>◉</span><b>Wi-Fi</b></button>
-            <button class="quick-tile active" data-toggle="bluetooth"><span>ᛒ</span><b>Bluetooth</b></button>
-            <button class="quick-tile" data-toggle="airplane"><span>✈</span><b>Airplane mode</b></button>
-            <button class="quick-tile" data-toggle="battery"><span>▰</span><b>Battery saver</b></button>
-        </div>
-        <div class="quick-slider"><span>☼</span><input type="range" min="20" max="100" value="80" aria-label="Brightness"></div>
-        <div class="quick-slider"><span>◖))</span><input type="range" min="0" max="100" value="65" aria-label="Volume"></div>
-        <div class="quick-footer"><span>◉&nbsp; Accessibility</span><button id="quick-settings">All settings</button></div>
-    </section>
-    <div id="context-menu" class="context-menu" hidden>
-        <button data-context="refresh">↻&nbsp; Refresh</button><button data-context="settings">⚙&nbsp; Personalize</button>
-        <hr><button data-context="about">ⓘ&nbsp; About yanderOS</button>
+<main id="desktop" class="desktop" aria-label="Windows 10 desktop">
+    <div id="screen-tint" class="screen-tint" aria-hidden="true" hidden></div>
+    <div id="screen-dimmer" class="screen-dimmer" aria-hidden="true"></div>
+    <div class="wallpaper" aria-hidden="true">
+        <div class="wallpaper-light"></div>
+        <div class="wallpaper-logo">▦</div>
     </div>
-    <footer class="taskbar">
-        <div class="taskbar-center">
-            <button class="taskbar-button start-button" id="start-button" aria-label="Start"><span class="windows-logo"><i></i><i></i><i></i><i></i></span></button>
-            <button class="taskbar-button search-button" id="search-button" aria-label="Search">⌕</button>
-            <button class="taskbar-button pinned-task" data-launch="explorer-c" title="File Explorer"><span class="task-icon folder-icon">📁</span></button>
-            <button class="taskbar-button pinned-task" data-launch="notepad" title="Notepad"><span class="task-icon notepad-icon">▤</span></button>
-            <div id="taskbar-running" class="taskbar-running"></div>
+
+    <section class="desktop-icons" aria-label="Desktop shortcuts">
+        <button class="desktop-icon" data-launch="explorer-c">
+            <span class="desktop-icon-art"><img src="./icons/explorer.svg" alt=""></span><span>This PC</span>
+        </button>
+        <button class="desktop-icon" data-launch="explorer-d">
+            <span class="desktop-icon-art"><img src="./icons/folder.svg" alt=""></span><span>Data (D:)</span>
+        </button>
+        <button class="desktop-icon" data-launch="recycle">
+            <span class="desktop-icon-art"><img src="./icons/recycle.svg" alt=""></span><span>Recycle Bin</span>
+        </button>
+        <button class="desktop-icon" data-launch="notepad">
+            <span class="desktop-icon-art"><img src="./icons/notepad.svg" alt=""></span><span>Notepad</span>
+        </button>
+    </section>
+
+    <section id="windows" class="windows" aria-live="polite"></section>
+
+    <section id="start-menu" class="start-menu flyout" hidden>
+        <aside class="start-rail">
+            <button class="rail-profile" data-start-user title="Fariz">F</button>
+            <nav class="rail-links">
+                <button data-launch="explorer-c" title="Documents"><img src="./icons/folder.svg" alt=""></button>
+                <button data-launch="explorer-d" title="Pictures"><img src="./icons/image.svg" alt=""></button>
+                <button id="rail-settings" title="Settings"><img src="./icons/settings.svg" alt=""></button>
+            </nav>
+            <button class="rail-power" id="rail-power" title="Power">⏻</button>
+        </aside>
+        <div class="start-main">
+            <div class="start-apps-pane">
+                <div class="start-heading"><strong>All apps</strong><span>yanderOS 10</span></div>
+                <label class="start-search-small"><span>⌕</span><input id="start-search-input" type="search" placeholder="Search apps" aria-label="Search apps"></label>
+                <nav id="start-app-list" class="start-app-list" aria-label="All applications"></nav>
+            </div>
+            <div class="start-tiles-pane">
+                <div class="start-heading"><strong>Life at a glance</strong><button id="start-settings-shortcut">Settings&nbsp;›</button></div>
+                <div id="start-tiles" class="start-tiles"></div>
+                <p class="start-hint">Install <b>.exe.html</b> packages in <b>C:\Apps</b> or <b>D:\</b> and they appear here.</p>
+            </div>
         </div>
+    </section>
+
+    <section id="search-panel" class="search-panel flyout" hidden>
+        <div class="search-box"><span>⌕</span><input id="global-search" type="search" placeholder="Search apps and files" aria-label="Search apps and files"></div>
+        <div id="search-results" class="search-results"><p>Type to search installed apps and files on your drives.</p></div>
+    </section>
+
+    <section id="quick-panel" class="quick-panel flyout" hidden>
+        <div class="quick-heading"><strong>Action Center</strong><span>No new notifications</span></div>
+        <div class="quick-grid">
+            <button class="quick-tile active" data-toggle="wifi"><span>◉</span><b>Wi-Fi</b><small>Connected</small></button>
+            <button class="quick-tile active" data-toggle="bluetooth"><span>ᛒ</span><b>Bluetooth</b><small>On</small></button>
+            <button class="quick-tile" data-toggle="airplane"><span>✈</span><b>Airplane mode</b><small>Off</small></button>
+            <button class="quick-tile" data-toggle="battery"><span>▰</span><b>Battery saver</b><small>Off</small></button>
+        </div>
+        <div class="quick-slider"><span>☼</span><input type="range" min="20" max="100" value="80" aria-label="Brightness"><span>Brightness</span></div>
+        <div class="quick-slider"><span>◖))</span><input type="range" min="0" max="100" value="65" aria-label="Volume"><span>Volume</span></div>
+        <div class="quick-footer"><span>All settings</span><button id="quick-settings">Open Settings</button></div>
+    </section>
+
+    <div id="context-menu" class="context-menu" hidden></div>
+    <input id="upload-input" type="file" multiple hidden>
+    <input id="package-input" type="file" accept=".ydr,.zip,application/zip,application/x-zip-compressed" hidden>
+    <input id="backup-input" type="file" accept=".json,application/json" hidden>
+
+    <footer class="taskbar">
+        <button class="taskbar-button start-button" id="start-button" aria-label="Start">
+            <span class="windows-logo"><i></i><i></i><i></i><i></i></span>
+        </button>
+        <button class="taskbar-search" id="search-button" aria-label="Search">
+            <span class="search-glyph">⌕</span><span class="search-label">Search the web and Windows</span>
+        </button>
+        <button class="taskbar-button task-view" id="task-view" title="Task view" aria-label="Task view">
+            <span class="task-view-icon"><i></i><i></i><i></i><i></i></span>
+        </button>
+        <div class="taskbar-running" id="taskbar-pinned"></div>
+        <div id="taskbar-running" class="taskbar-running"></div>
         <div class="system-tray">
-            <button id="tray-expand" class="tray-button" aria-label="Quick settings">⌃</button>
-            <span class="tray-status">◉</span><span class="tray-status">◖))</span>
+            <button id="tray-expand" class="tray-button" aria-label="Show hidden icons">︿</button>
+            <button id="tray-network" class="tray-button tray-stat" title="Network connected" aria-label="Network">◉</button>
+            <button id="tray-volume" class="tray-button tray-stat" title="Volume" aria-label="Volume">◖))</button>
+            <button id="notifications-button" class="tray-button tray-stat" title="Action Center" aria-label="Action Center">◧</button>
             <button id="clock-button" class="clock-button"><span id="clock-time">--:--</span><span id="clock-date">--/--/----</span></button>
-            <button id="notifications-button" class="tray-button" aria-label="Notifications">◧</button>
         </div>
     </footer>
 </main>

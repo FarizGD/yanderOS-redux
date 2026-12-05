@@ -2,3 +2,8 @@ node_modules/
 dist/
 npm-debug.log*
 .DS_Store
+public/drive-manifest.json
+public/drive/c/*
+public/drive/d/*
+!public/drive/c/.gitkeep
+!public/drive/d/.gitkeep

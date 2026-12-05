@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <defs><linearGradient id="e" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#4aa3ef"/><stop offset="1" stop-color="#1668b3"/></linearGradient></defs>
+  <rect x="6" y="7" width="52" height="50" rx="5" fill="url(#e)"/>
+  <rect x="6" y="7" width="52" height="15" rx="5" fill="#0f4f87"/>
+  <rect x="6" y="17" width="52" height="5" fill="#0f4f87"/>
+  <circle cx="14" cy="14" r="2" fill="#ffffff" opacity=".8"/>
+  <path d="M22 32h20v4H22zm0 7h20v4H22zm0 7h13v4H22z" fill="#eaf5ff"/>
+  <text x="45" y="50" font-family="Consolas, monospace" font-size="8" font-weight="bold" fill="#ffffff">EXE</text>
+</svg>

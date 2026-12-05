@@ -1,0 +1,15 @@
+// Hello from YDS, the yanderOS scripting language.
+// Open this file from D:\Scripts or run it in YDS Script Host.
+
+let answer = MessageBox(0, "Hello from a .yds script!\n\nThis is a simulated Windows message box inside yanderOS.", "YDS Script Host", 64);
+Print("MessageBox returned " + answer);
+
+let dc = GetDC(0);
+SetTextColor(dc, RGB(255, 255, 255));
+SetBkMode(dc, 1);
+let font = CreateFont(30, 700, false, "Segoe UI");
+SelectObject(dc, font);
+TextOut(dc, 34, 110, "YDS is alive", 12);
+
+// Create an icon you can double-click from the desktop.
+CreateDesktopIcon("YDS Script Host", "script", "yds");

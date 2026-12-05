@@ -1,0 +1,33 @@
+Welcome to yanderOS 10
+======================
+
+This file has the .welcome extension.
+
+Because Welcome.exe.html declares:
+
+  <meta name="yanderos-file-types" content=".welcome,.hello">
+
+yanderOS opens this file with Welcome.exe when you double-click it in File Explorer.
+
+How application file associations work
+-------------------------------------
+
+1. Put an HTML application package on C: or D: and name it MyApp.exe.html.
+2. Add a meta tag listing the extensions your app understands.
+3. The build script adds those extensions to drive-manifest.json.
+4. When a file with one of those extensions is opened, the desktop runtime
+   launches MyApp.exe and posts the file to the app window.
+
+The app receives the file through window.postMessage as a
+"yanderos:open-file" event. Text files also include a content property.
+
+You can also read more files from the app with:
+
+  parent.postMessage({
+    type: "yanderos:read-file",
+    drive: "c",
+    path: "Documents/notes.txt",
+    requestId: "request-1"
+  }, "*");
+
+The desktop answers with a "yanderos:file-content" message.

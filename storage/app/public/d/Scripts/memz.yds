@@ -1,0 +1,289 @@
+// MEMZ (Clean) - a single-file, sandboxed yanderOS 10 port.
+//
+// This is a safe re-creation of the non-destructive MEMZ payloads inside the
+// yanderOS desktop. It does not touch real files, the real cursor, real
+// keyboard input, the network, or the host operating system. Everything is
+// drawn on the sandboxed GDI overlay or handled by yanderOS APIs.
+//
+// Double-click this file to run it in the background.
+// Press Ctrl+Shift+Esc at any time to stop the script, audio, and effects.
+
+Print("MEMZ (Clean) for yanderOS 10");
+Print("Safe sandbox port. Nothing leaves this browser tab.");
+
+let first = MessageBox(0,
+    "The software you just executed is considered malware.\n\n" +
+    "This is only a safe yanderOS simulation. It cannot harm your real computer, files, or network.\n\n" +
+    "Do you want to run the MEMZ payload demo?",
+    "MEMZ", 0x34);
+
+if (first != 6) {
+    Print("Cancelled at the first warning.");
+} else {
+    let second = MessageBox(0,
+        "THIS IS THE LAST WARNING!\n\n" +
+        "The demo will open windows, make noise, draw over the desktop, and finish with a fake GDI blue screen.\n\n" +
+        "Press Ctrl+Shift+Esc to stop everything.\n\n" +
+        "Still execute it?",
+        "MEMZ", 0x34);
+
+    if (second != 6) {
+        Print("Cancelled at the last warning.");
+    } else {
+        Print("Starting MEMZ payload loop...");
+        Clear();
+
+        Run("notepad");
+        sleep(300);
+        SetWindowText("Notepad", "MEMZ - readme.txt");
+        TypeText("YOUR COMPUTER HAS BEEN VISITED BY MEMZ.\n\nThis is a safe yanderOS simulation.\nNothing was harmed, deleted, or sent anywhere.\n\nPress Ctrl+Shift+Esc to stop the demo.\n");
+
+        let apps = ["notepad", "calculator", "explorer-c", "explorer-d", "browser", "settings", "terminal", "about", "bytebeat"];
+        let queries = [
+            "how to remove a simulated virus",
+            "best way to stop MEMZ in a browser tab",
+            "yanderOS 10 blue screen gdi",
+            "is my computer okay after a prank script",
+            "how to code a virus in visual basic",
+            "dank memz",
+            "the memz are real",
+            "how to get money",
+            "pc optimizer pro",
+            "half life 3 release date"
+        ];
+        let messages = [
+            "Still using this computer?",
+            "HAHA N00B L2P G3T R3KT",
+            "Have you tried turning it off and on again?",
+            "MEMZ says hello.",
+            "This is a safe simulation. Ctrl+Shift+Esc stops it.",
+            "Your PC is fine. Probably.",
+            "BSOD INCOMING",
+            "Get dank antivirus m9!",
+            "Well, hello there. I don't believe we've been properly introduced.",
+            "SOMEBODY ONCE TOLD ME THE MEMZ ARE GONNA ROLL ME",
+            "gr8 m8 i r8 8/8",
+            "SecureBoot sucks.",
+            "You are an idiot! HA HA HA HA HA HA HA",
+            "Enjoy the simulated nyan cat."
+        ];
+        let chars = "MEMZ memz MEMZ 0123456789 !? :D ";
+
+        let dc = GetDC(0);
+        let width = GetSystemMetrics(0);
+        let height = GetSystemMetrics(1);
+        ShowCursor();
+
+        let errorBrush = CreateSolidBrush(RGB(196, 43, 28));
+        let errorPen = CreatePen(0, 3, RGB(255, 255, 255));
+
+        let tick = 0;
+        while (tick < 520) {
+            tick = tick + 1;
+
+            // Random simulated cursor movement.
+            if (tick % 2 == 0) {
+                let position = GetCursorPos();
+                MoveCursor(position.x + random(-4, 4), position.y + random(-4, 4));
+            }
+
+            // Open random programs, like the original "execute" payload.
+            if (tick % 260 == 0) {
+                Run(apps[random(0, len(apps) - 1)]);
+            }
+
+            // Open a random search, like the original "websites" payload.
+            if (tick % 320 == 0) {
+                OpenURL("https://www.google.com/search?q=" + queries[random(0, len(queries) - 1)]);
+            }
+
+            // Random error-style beeps.
+            if (tick % 100 == 0) {
+                Beep(random(180, 900), random(60, 180));
+            }
+
+            // Flashing screen.
+            if (tick % 70 == 0) {
+                InvertScreen(90);
+            }
+
+            // Draw error icons at random places.
+            if (tick % 40 == 0) {
+                let ex = random(16, max(17, width - 64));
+                let ey = random(16, max(17, height - 64));
+                SelectObject(dc, errorBrush);
+                SelectObject(dc, errorPen);
+                Ellipse(dc, ex, ey, ex + 48, ey + 48);
+                MoveToEx(dc, ex + 12, ey + 12);
+                LineTo(dc, ex + 36, ey + 36);
+                MoveToEx(dc, ex + 36, ey + 12);
+                LineTo(dc, ex + 12, ey + 36);
+            }
+
+            // Non-blocking message boxes, like the original payload threads.
+            if (tick % 115 == 0) {
+                MessageBoxAsync(0, messages[random(0, len(messages) - 1)], "lol", 0x30);
+            }
+
+            // Random simulated keyboard input into the MEMZ readme.
+            if (tick % 90 == 0) {
+                let note = FindWindow("", "MEMZ - readme.txt");
+                if (note != 0) {
+                    SetForegroundWindow(note);
+                    TypeText(chars[random(0, len(chars) - 1)]);
+                }
+            }
+
+            // Reverse window titles.
+            if (tick % 150 == 0) {
+                let windows = GetWindows();
+                let wi = 0;
+                while (wi < len(windows)) {
+                    let title = windows[wi].title;
+                    if (len(title) > 1 && title != "YDS Script Host" && title != "MEMZ - readme.txt" && title != "Bytebeat Studio") {
+                        let reversed = "";
+                        let ci = len(title) - 1;
+                        while (ci >= 0) {
+                            reversed = reversed + title[ci];
+                            ci = ci - 1;
+                        }
+                        SetWindowText(windows[wi].handle, reversed);
+                    }
+                    wi = wi + 1;
+                }
+            }
+
+            // Tunnel effect using GDI StretchBlt, like payloadPIP.
+            if (tick % 180 == 0) {
+                let frame = 0;
+                while (frame < 20) {
+                    StretchBlt(dc, 30, 30, width - 60, height - 60, dc, 0, 0, width, height, 0x00CC0020);
+                    sleep(40);
+                    frame = frame + 1;
+                }
+            }
+
+            // Torn-screen puzzle effect using GDI BitBlt.
+            if (tick % 210 == 0) {
+                let piece = 0;
+                while (piece < 24) {
+                    let w = random(40, 260);
+                    let h = random(30, 180);
+                    let x1 = random(0, max(1, width - w));
+                    let y1 = random(0, max(1, height - h));
+                    let x2 = random(0, max(1, width - w));
+                    let y2 = random(0, max(1, height - h));
+                    BitBlt(dc, x1, y1, w, h, dc, x2, y2, 0x00CC0020);
+                    sleep(60);
+                    piece = piece + 1;
+                }
+            }
+
+            // Glitches, cursor trail, and a little shake.
+            if (tick % 250 == 0) {
+                StartGlitch(0.18, 3500);
+                StartCursorTrail(20);
+                ShakeScreen(900);
+            }
+
+            sleep(100);
+        }
+
+        Print("Payload loop complete. Drawing the simulated BSOD with GDI...");
+        StopGlitch();
+        StopCursorTrail();
+        HideCursor();
+        Clear();
+
+        // ---------------------------------------------------------------
+        // Fake BSOD, drawn entirely with the sandboxed GDI surface.
+        // ---------------------------------------------------------------
+        let bw = GetSystemMetrics(0);
+        let bh = GetSystemMetrics(1);
+        let blue = CreateSolidBrush(RGB(0, 120, 215));
+        SelectObject(dc, blue);
+        FillRect(dc, { left: 0, top: 0, right: bw, bottom: bh });
+
+        SetBkMode(dc, 1);
+        SetTextColor(dc, RGB(255, 255, 255));
+
+        let faceFont = CreateFont(max(64, floor(bh / 8)), 300, false, "Segoe UI");
+        SelectObject(dc, faceFont);
+        TextOut(dc, floor(bw * 0.07), floor(bh * 0.31), ":(", 2);
+
+        let bodyFont = CreateFont(max(15, floor(bh / 38)), 300, false, "Segoe UI");
+        SelectObject(dc, bodyFont);
+
+        let left = floor(bw * 0.34);
+        let right = floor(bw * 0.94);
+        let top = floor(bh * 0.17);
+
+        DrawText(dc,
+            "Your PC ran into a problem and needs to restart. We're just collecting some error info, and then we'll restart for you.",
+            { left: left, top: top, right: right, bottom: top + floor(bh * 0.16) },
+            0x0010);
+
+        let progressY = top + floor(bh * 0.2);
+        let progress = 0;
+        while (progress <= 100) {
+            SelectObject(dc, blue);
+            FillRect(dc, {
+                left: left,
+                top: progressY - 5,
+                right: right,
+                bottom: progressY + floor(bh * 0.08)
+            });
+            SelectObject(dc, bodyFont);
+            SetTextColor(dc, RGB(255, 255, 255));
+            SetBkMode(dc, 1);
+            DrawText(dc, progress + "% complete",
+                { left: left, top: progressY, right: right, bottom: progressY + 40 },
+                0x0020);
+            sleep(110);
+            progress = progress + 2;
+        }
+
+        let lowerY = floor(bh * 0.64);
+        DrawText(dc,
+            "For more information about this issue and possible fixes, visit https://www.windows.com/stopcode",
+            { left: left, top: lowerY, right: right, bottom: lowerY + floor(bh * 0.14) },
+            0x0010);
+
+        // A fake QR block, also drawn with GDI.
+        let qrBrush = CreateSolidBrush(RGB(255, 255, 255));
+        SelectObject(dc, qrBrush);
+        let qrX = floor(bw * 0.07);
+        let qrY = floor(bh * 0.64);
+        let qy = 0;
+        while (qy < 9) {
+            let qx = 0;
+            while (qx < 9) {
+                if ((qx * 3 + qy * 5) % 4 < 2) {
+                    FillRect(dc, {
+                        left: qrX + qx * 7,
+                        top: qrY + qy * 7,
+                        right: qrX + qx * 7 + 5,
+                        bottom: qrY + qy * 7 + 5
+                    });
+                }
+                qx = qx + 1;
+            }
+            qy = qy + 1;
+        }
+
+        SelectObject(dc, bodyFont);
+        SetTextColor(dc, RGB(255, 255, 255));
+        SetBkMode(dc, 1);
+        DrawText(dc, "Stop code: MEMZ_SYSTEM_HALT",
+            { left: left, top: lowerY + floor(bh * 0.16), right: right, bottom: lowerY + floor(bh * 0.22) },
+            0x0020);
+
+        let smallFont = CreateFont(max(12, floor(bh / 56)), 400, false, "Segoe UI");
+        SelectObject(dc, smallFont);
+        DrawText(dc, "yanderOS 10 - simulated for your safety. Press Ctrl+Shift+Esc to stop.",
+            { left: left, top: lowerY + floor(bh * 0.23), right: right, bottom: lowerY + floor(bh * 0.3) },
+            0x0010);
+
+        Print("BSOD displayed. Press Ctrl+Shift+Esc to dismiss it.");
+    }
+}

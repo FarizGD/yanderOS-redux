@@ -28,29 +28,12 @@ jobs:
         uses: actions/configure-pages@v5
         with:
           enablement: true
-      - name: Copy C: and D: drive contents from storage
-        shell: bash
-        run: |
-          set -euo pipefail
-
-          for drive in c d; do
-            source_dir="storage/app/public/$drive"
-            target_dir="public/drive/$drive"
-
-            mkdir -p "$target_dir"
-            find "$target_dir" -mindepth 1 -maxdepth 1 -exec rm -rf {} +
-
-            if [[ -d "$source_dir" ]]; then
-              cp -a "$source_dir/." "$target_dir/"
-              echo "Copied $source_dir to $target_dir"
-            else
-              echo "No $source_dir directory found; publishing an empty $drive: drive."
-            fi
-          done
       - name: Install dependencies
         run: npm install --no-audit --no-fund
       - name: Build static site
         run: npm run build
+        env:
+          BASE_PATH: /${{ github.event.repository.name }}/
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
         with:

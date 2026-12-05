@@ -1,12 +1,17 @@
 {
   "name": "yanderos",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "node scripts/build-drive-manifest.mjs && vite build"
+    "dev": "node scripts/build-drive-manifest.mjs && vite",
+    "build": "node scripts/build-drive-manifest.mjs && vite build",
+    "preview": "vite preview"
   },
   "devDependencies": {
     "vite": "^7.0.7"
+  },
+  "dependencies": {
+    "fflate": "^0.8.3"
   }
 }

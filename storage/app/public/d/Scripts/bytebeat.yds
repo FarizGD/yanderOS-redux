@@ -1,0 +1,19 @@
+// Bytebeat demo for yanderOS.
+// t is the sample index and sr is the sample rate. The expression keeps only
+// the low 8 bits of each sample, exactly like classic bytebeat players.
+//
+// Double-click this file to run it in the background.
+// Press Ctrl+Shift+Esc to stop all scripts and sound.
+
+Print("Bytebeat starting...");
+
+PlayBytebeat("t*(t>>5|t>>8)>>(t>>16)", {
+    sampleRate: 8000,
+    duration: 10,
+    loop: false,
+    volume: 0.2
+});
+
+MessageBox(0, "Bytebeat is playing for 10 seconds.\n\nA classic arpeggio: t*(t>>5|t>>8)>>(t>>16)", "YDS Bytebeat", 64);
+StopBytebeat();
+Print("Bytebeat stopped.");

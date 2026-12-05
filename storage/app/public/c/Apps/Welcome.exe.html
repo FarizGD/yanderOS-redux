@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="yanderos-app-name" content="Welcome.exe">
+    <meta name="yanderos-file-types" content=".welcome,.hello">
+    <title>Welcome.exe</title>
+    <style>
+        :root { color-scheme: light; font-family: "Segoe UI", system-ui, sans-serif; color: #203247; background: #eef5fc; }
+        * { box-sizing: border-box; }
+        body { min-height: 100vh; margin: 0; display: grid; place-items: center; padding: 28px; background: radial-gradient(circle at 70% 20%, #d8ecff, #eef5fc 55%); }
+        main { width: min(680px, 100%); padding: 30px; background: #fff; border: 1px solid #d5e2ef; border-radius: 6px; box-shadow: 0 12px 34px #1d466c1c; }
+        h1 { margin: 0; font-size: 28px; font-weight: 300; }
+        h1 b { color: #0078d7; font-weight: 600; }
+        p { color: #5b6d80; line-height: 1.6; }
+        .badge { display: inline-block; margin-bottom: 12px; padding: 4px 9px; color: #fff; background: #0078d7; border-radius: 2px; font-size: 10px; letter-spacing: .08em; text-transform: uppercase; }
+        .file-card { margin-top: 18px; padding: 14px; background: #f5f9fd; border: 1px solid #dbe7f3; border-radius: 3px; }
+        .file-card small { color: #75879a; }
+        pre { margin: 10px 0 0; padding: 12px; overflow: auto; max-height: 260px; color: #1c3045; background: #fff; border: 1px solid #e0e9f2; font: 12px/1.55 Consolas, monospace; white-space: pre-wrap; }
+        code { padding: 1px 4px; background: #edf4fb; border-radius: 2px; }
+        .muted { font-size: 12px; }
+    </style>
+</head>
+<body>
+<main>
+    <span class="badge">Application package</span>
+    <h1>Welcome to <b>yanderOS 10</b></h1>
+    <p>This is a real application window running from <code>Welcome.exe.html</code>. yanderOS displays the package as <b>Welcome.exe</b> and associates it with <code>.welcome</code> and <code>.hello</code> files.</p>
+    <div class="file-card">
+        <small id="status">No file was passed to this application.</small>
+        <h2 id="file-name" hidden></h2>
+        <pre id="file-content" hidden></pre>
+    </div>
+    <p class="muted">Try opening <code>D:\Documents\example.welcome</code> in File Explorer. The desktop runtime passes the file to this app automatically.</p>
+</main>
+<script>
+    const status = document.getElementById('status');
+    const name = document.getElementById('file-name');
+    const content = document.getElementById('file-content');
+
+    function showFile(file) {
+        if (!file) return;
+        status.textContent = 'Opened from ' + (file.drive ? file.drive.toUpperCase() + ':\\' : '') + (file.path || file.name || '');
+        name.hidden = false;
+        name.textContent = file.displayName || file.name || 'File';
+        if (typeof file.content === 'string') {
+            content.hidden = false;
+            content.textContent = file.content;
+        } else {
+            content.hidden = true;
+        }
+    }
+
+    const params = new URLSearchParams(location.search);
+    if (params.get('yanderos-file')) {
+        showFile({
+            name: params.get('yanderos-file'),
+            displayName: params.get('yanderos-file'),
+            path: params.get('yanderos-file-path') || '',
+            drive: (params.get('yanderos-file-path') || ':').split(':')[0],
+        });
+    }
+
+    window.addEventListener('message', event => {
+        if (event.data && event.data.type === 'yanderos:open-file') showFile(event.data.file);
+    });
+</script>
+</body>
+</html>

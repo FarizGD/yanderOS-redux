@@ -1,0 +1,28 @@
+// Safe MEMZ-style visual demo for yanderOS.
+// Nothing here touches the real operating system, files, or network.
+// Press Ctrl+Shift+Esc at any time to stop scripts and clear the GDI canvas.
+
+Print("Starting safe visual prank demo...");
+
+Run("notepad");
+sleep(350);
+MoveWindow("Notepad", 150, 120, 620, 380, 1);
+SetWindowText("Notepad", "Moved by YDS");
+
+StartGlitch(0.2, 5000);
+StartCursorTrail(20);
+ShakeScreen(1400);
+
+let dc = GetDC(0);
+let i = 0;
+while (i < 180) {
+    let x = random(0, GetSystemMetrics(0));
+    let y = random(0, GetSystemMetrics(1));
+    let color = RGB(random(0, 255), random(0, 255), random(0, 255));
+    Rectangle(dc, x, y, x + 80, y + 18);
+    SetPixel(dc, x, y, color);
+    i = i + 1;
+}
+
+MessageBox(0, "This is a harmless yanderOS visual prank.\n\nPress Ctrl+Shift+Esc to stop everything.", "YDS", 48);
+Print("Demo finished.");
