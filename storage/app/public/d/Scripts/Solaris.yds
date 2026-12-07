@@ -1,0 +1,693 @@
+// ============================================================================
+// Solaris 2.0 (Clean) - a yanderOS 10 / YDS port of solaris-v2.cpp
+// ============================================================================
+//
+// Original decompiled source: "Solaris 2.0" by clxcq, decompiled by Agniva.
+// This port keeps every GDI routine from the decompilation: circle inverts,
+// screen shake, dizzy warps, block glitches, tunnels, band tears, screen
+// rotation, colour floods, the kill-screen wave and the final LAST payload.
+//
+// There is no MBR payload in Solaris. This port also removes nothing else
+// destructive because the original only abuses GDI. Everything below runs on
+// the sandboxed yanderOS canvas and can be stopped with Ctrl+Shift+Esc.
+//
+// The original decompiled source contains no audio code, but the Solaris wiki
+// documents its sound as randomly generated. This port therefore builds a new
+// random bytebeat expression, sample rate and volume on each effect phase.
+//
+// Port fidelity: 1:0.8. The original spawned all routines as threads; YDS is
+// single-threaded, so the routines are time-sliced in the same order.
+//
+// @yds-max-steps 12000000
+// ============================================================================
+
+Print("Solaris 2.0 (Clean) for yanderOS 10");
+Print("All GDI payloads ported. Sandboxed.");
+
+// ============================================================================
+// Helpers
+// ============================================================================
+
+function screenRect() {
+    return GetWindowRect(GetDesktopWindow());
+}
+
+function randomBrush() {
+    return CreateSolidBrush(RGB(random(0, 255), random(0, 255), random(0, 255)));
+}
+
+// The Solaris wiki describes its sound as randomly generated. Build a fresh
+// bytebeat expression, sample rate, duration and volume each time.
+function solarisSound() {
+    let rates = [4000, 6000, 8000, 11025, 12000, 16000, 22050];
+    let rate = rates[random(0, len(rates) - 1)];
+    PlayRandomBytebeat({
+        sampleRate: rate,
+        duration: 4 + random(0, 8),
+        loop: true,
+        volume: 0.12 + random(0, 12) / 100
+    });
+}
+
+function runFor(milliseconds, step) {
+    let end = now() + milliseconds;
+    while (now() < end) {
+        step();
+        sleep(20);
+    }
+}
+
+// ============================================================================
+// Original Solaris routines
+// ============================================================================
+
+function HITBMAP(milliseconds) {
+    let dc = GetDC(0);
+    let width = GetSystemMetrics(0);
+    let height = GetSystemMetrics(1);
+    let end = now() + milliseconds;
+    while (now() < end) {
+        SelectObject(dc, randomBrush());
+        PatBlt(dc, 0, 0, width, height, 0x5A0049);
+        sleep(1000);
+    }
+}
+
+function CircleInvert(a1, a2, a3, a4) {
+    let dc = GetDC(0);
+    let region = CreateEllipticRgn(a1, a2, a1 + a3, a4 + a2);
+    SelectClipRgn(dc, region);
+    SelectObject(dc, randomBrush());
+    // The decompiled ROP is garbled (0x2837E28); the routine's visible effect
+    // is a circular brush XOR, i.e. PATINVERT inside the elliptic clip.
+    BitBlt(dc, a1, a2, a3, a4, dc, a1, a2, 0x5A0049);
+    SelectClipRgn(dc, 0);
+    DeleteObject(region);
+}
+
+function Circle(milliseconds) {
+    let rect = screenRect();
+    let spanX = rect.width - 500;
+    let spanY = rect.height - 500;
+    let end = now() + milliseconds;
+    while (now() < end) {
+        let v7 = random(0, max(0, spanX + 1000)) - 500;
+        let v6 = random(0, max(0, spanY + 1000)) - 500;
+        let j = 0;
+        while (j <= 999) {
+            CircleInvert(j - v7, v6 - v7 / 2, j, j);
+            j = j + 10;
+            sleep(10);
+            InvalidateRect(0, 0, 0);
+        }
+    }
+}
+
+function CircleInvert2(a1, a2, a3, a4) {
+    // The original creates an elliptic region but never selects it before the
+    // PATINVERT blit, so it is only a GDI handle leak in the original.
+    let dc = GetDC(0);
+    let ho = CreateEllipticRgn(a1, a2, a1 + a3, a4 + a2);
+    BitBlt(dc, a1, a2, a3, a4, dc, a1, a2, 0x5A0049);
+    DeleteObject(ho);
+}
+
+function Circle2(milliseconds) {
+    let rect = screenRect();
+    let spanX = rect.width - 500;
+    let spanY = rect.height - 500;
+    let end = now() + milliseconds;
+    let cycle = 0;
+    while (now() < end) {
+        let v7 = random(0, max(0, spanX + 1000)) - 500;
+        let v6 = random(0, max(0, spanY + 1000)) - 500;
+        let j = 0;
+        while (j <= 999) {
+            CircleInvert2(v7 - j / 2, v6 - j / 2, j, j);
+            j = j + 100;
+        }
+        sleep(100);
+        if (cycle == 0) {
+            InvalidateRect(0, 0, 0);
+        }
+        cycle = (cycle + 1) % 2;
+    }
+}
+
+function CircleR(milliseconds) {
+    let dc = GetDC(0);
+    let end = now() + milliseconds;
+    while (now() < end) {
+        BitBlt(dc, 0, 0, GetSystemMetrics(0), GetSystemMetrics(1), dc, 0, 0, 0x00330008);
+        sleep(2100);
+        if (now() >= end) {
+            break;
+        }
+        BitBlt(dc, 0, 0, GetSystemMetrics(0), GetSystemMetrics(1), dc, 0, 0, 0x00330008);
+        sleep(2100);
+    }
+}
+
+function Shake(milliseconds) {
+    let dc = GetDC(0);
+    let width = GetSystemMetrics(0);
+    let height = GetSystemMetrics(1);
+    let phase = 0;
+    let end = now() + milliseconds;
+    while (now() < end) {
+        let offset = floor(sin(phase) * 4);
+        BitBlt(dc, offset, offset, width, height, dc, 0, 0, 0x00CC0020);
+        phase = phase + 0.785398;
+        sleep(50);
+    }
+}
+
+function Right(milliseconds) {
+    let dc = GetDC(0);
+    let end = now() + (milliseconds || 0);
+    let first = true;
+    while (first || (milliseconds > 0 && now() < end)) {
+        first = false;
+        let rect = screenRect();
+        PlgBlt(dc,
+            [[rect.left - 10, rect.top + 10], [rect.right - 10, rect.top - 10], [rect.left + 10, rect.bottom + 10]],
+            dc, rect.left, rect.top, rect.width, rect.height);
+        sleep(0);
+    }
+}
+
+function Left(milliseconds) {
+    let dc = GetDC(0);
+    let end = now() + (milliseconds || 0);
+    let first = true;
+    while (first || (milliseconds > 0 && now() < end)) {
+        first = false;
+        let rect = screenRect();
+        PlgBlt(dc,
+            [[rect.left + 10, rect.top - 10], [rect.right + 10, rect.top + 10], [rect.left - 10, rect.bottom - 10]],
+            dc, rect.left, rect.top, rect.width, rect.height);
+        sleep(0);
+    }
+}
+
+function dizzy(milliseconds) {
+    // The original is an endless Left() (5 s) / Right() (5 s) cycle.
+    let end = now() + milliseconds;
+    while (now() < end) {
+        let first = min(5000, max(0, end - now()));
+        if (first <= 0) break;
+        Left(first);
+        let second = min(5000, max(0, end - now()));
+        if (second <= 0) break;
+        Right(second);
+    }
+}
+
+function h2(milliseconds) {
+    let dc = GetDC(0);
+    let end = now() + milliseconds;
+    while (now() < end) {
+        let width = GetSystemMetrics(0);
+        let height = GetSystemMetrics(1);
+        let y = random(0, height);
+        let cy = height - random(0, height) + 109 - height / 2;
+        SelectObject(dc, randomBrush());
+        BitBlt(dc, 0, y, width, cy, dc, random(0, 60) - 30, y, 0x00CC0020);
+        PatBlt(dc, 0, y, width, cy, 0x5A0049);
+        sleep(50);
+    }
+}
+
+function h1(milliseconds) {
+    let dc = GetDC(0);
+    let end = now() + milliseconds;
+    while (now() < end) {
+        let width = GetSystemMetrics(0);
+        let height = GetSystemMetrics(1);
+        let x = random(0, width);
+        let y = random(0, height);
+        let y1 = random(0, 20) + y - 10;
+        BitBlt(dc, x, y, 200, 200, dc, random(0, 20) + x - 10, y1, 0x00CC0020);
+        sleep(0);
+    }
+}
+
+function FIRST3(milliseconds) {
+    let dc = GetDC(0);
+    let width = GetSystemMetrics(0);
+    let height = GetSystemMetrics(1);
+    let end = now() + milliseconds;
+    while (now() < end) {
+        let x = random(0, width);
+        let y = random(0, height);
+        let i = 0;
+        while (i < 17) {
+            BitBlt(dc, x, y, 200, 200, dc, random(0, 10) + x - 5, random(0, 10) + y - 5, 0x00CC0020);
+            BitBlt(dc, x, y, 200, -200, dc, random(0, 10) + x - 5, random(0, 10) + y - 5, 0x00CC0020);
+            BitBlt(dc, x, y, -200, 200, dc, random(0, 10) + x - 5, random(0, 10) + y - 5, 0x00CC0020);
+            BitBlt(dc, x, y, -200, -200, dc, random(0, 10) + x - 5, random(0, 10) + y - 5, 0x00CC0020);
+            i = i + 1;
+        }
+        sleep(0);
+    }
+}
+
+function FIRST(milliseconds) {
+    let dc = GetDC(0);
+    let width = GetSystemMetrics(0);
+    let height = GetSystemMetrics(1);
+    let end = now() + milliseconds;
+    while (now() < end) {
+        // The original mutates a full-screen DIB one byte at a time. YDS uses a
+        // bounded number of scanline shifts per frame instead of ~200k calls.
+        let pass = 0;
+        while (pass < 80) {
+            let y = random(0, height);
+            let h = random(1, 8);
+            let offset = random(0, 2) - 1;
+            BitBlt(dc, offset, y, width, h, dc, 0, y, 0x00CC0020);
+            pass = pass + 1;
+        }
+        StartGlitch(0.14, 520);
+        sleep(0);
+    }
+}
+
+function Cubes(milliseconds) {
+    let dc = GetDC(0);
+    let width = GetSystemMetrics(0);
+    let height = GetSystemMetrics(1);
+    let end = now() + milliseconds;
+    while (now() < end) {
+        StretchBlt(dc, 10, 10, width - 20, height - 20, dc, 0, 0, width, height, 0x00CC0020);
+        StretchBlt(dc, -10, -10, width + 20, height + 20, dc, 0, 0, width, height, 0x00CC0020);
+        sleep(0);
+    }
+}
+
+function Squares(milliseconds) {
+    let dc = GetDC(0);
+    let end = now() + milliseconds;
+    while (now() < end) {
+        let width = GetSystemMetrics(0);
+        let height = GetSystemMetrics(1);
+        let x = random(0, width);
+        let y = random(0, height);
+        SelectObject(dc, randomBrush());
+        BitBlt(dc, x, y, 200, 200, dc, random(0, 20) + x - 10, random(0, 20) + y - 10, 0x5A0049);
+        sleep(random(0, 9999));
+    }
+}
+
+function Squares2(milliseconds) {
+    let dc = GetDC(0);
+    let end = now() + milliseconds;
+    while (now() < end) {
+        let width = GetSystemMetrics(0);
+        let height = GetSystemMetrics(1);
+        let x = random(0, width);
+        let y = random(0, height);
+        SelectObject(dc, randomBrush());
+        BitBlt(dc, x, y, 200, 200, dc, random(0, 20) + x - 10, random(0, 20) + y - 10, 0x5A0049);
+        sleep(random(0, 899));
+    }
+}
+
+function Squares3(milliseconds) {
+    let dc = GetDC(0);
+    let end = now() + milliseconds;
+    while (now() < end) {
+        let width = GetSystemMetrics(0);
+        let height = GetSystemMetrics(1);
+        let x = random(0, width);
+        let y = random(0, height);
+        BitBlt(dc, x, y, 200, 200, dc, random(0, 20) + x - 10, random(0, 20) + y - 10, 0x00EE0086);
+        sleep(1);
+    }
+}
+
+function Dun(milliseconds) {
+    let dc = GetDC(0);
+    let width = GetSystemMetrics(0);
+    let height = GetSystemMetrics(1);
+    let end = now() + milliseconds;
+    let i = 0;
+    while (now() < end) {
+        if (i == 0) {
+            RedrawWindow(0, 0, 0, 0x85);
+        }
+        let j = 0;
+        while (random(0, 2) > j) {
+            let k = 0;
+            while (random(0, 9) > k) {
+                let y = random(0, width);
+                let band = height - random(0, height) + 58 - floor(height / 2);
+                SelectObject(dc, randomBrush());
+                PatBlt(dc, 0, y, width, band, 0x00550009);
+                k = k + 1;
+            }
+            j = j + 1;
+        }
+        i = (i + 1) % 9;
+        sleep(0);
+    }
+}
+
+function Dun2(milliseconds) {
+    let dc = GetDC(0);
+    let width = GetSystemMetrics(0);
+    let height = GetSystemMetrics(1);
+    let end = now() + milliseconds;
+    let i = 0;
+    while (now() < end) {
+        if (i == 0) {
+            RedrawWindow(0, 0, 0, 0x85);
+        }
+        let j = 0;
+        while (random(0, 2) > j) {
+            let k = 0;
+            while (random(0, 9) > k) {
+                let y = random(0, width);
+                let band = height - random(0, height) + 58 - floor(height / 2);
+                SelectObject(dc, randomBrush());
+                BitBlt(dc, 0, y, width, band, dc, random(0, 39) - 30, y, 0x00CC0020);
+                k = k + 1;
+            }
+            j = j + 1;
+        }
+        i = (i + 1) % 9;
+        sleep(0);
+    }
+}
+
+function move(milliseconds) {
+    let dc = GetDC(0);
+    let width = GetSystemMetrics(0);
+    let height = GetSystemMetrics(1);
+    let end = now() + milliseconds;
+    let i = 0;
+    while (now() < end) {
+        if (i == 0) {
+            RedrawWindow(0, 0, 0, 0x85);
+        }
+        let j = 0;
+        while (random(0, 2) > j) {
+            let k = 0;
+            while (random(0, 9) > k) {
+                let y = random(0, width);
+                let band = height - random(0, height) + 58 - floor(height / 2);
+                SelectObject(dc, randomBrush());
+                let pass = 0;
+                while (pass < 8) {
+                    BitBlt(dc, 0, y, width, band, dc, random(0, 243) - 112, y, 0x00CC0020);
+                    pass = pass + 1;
+                }
+                k = k + 1;
+            }
+            j = j + 1;
+        }
+        i = (i + 1) % 9;
+        sleep(0);
+    }
+}
+
+function whiteness(milliseconds) {
+    let dc = GetDC(0);
+    let end = now() + milliseconds;
+    while (now() < end) {
+        let width = GetSystemMetrics(0);
+        let height = GetSystemMetrics(1);
+        let x = random(0, width);
+        if ((random(0, 1) & 1) != 0) {
+            if (random(0, 1) == 1) {
+                BitBlt(dc, x, -1, -10, height, dc, x, 0, 0x00EE0086);
+            }
+        } else {
+            BitBlt(dc, x, 1, 10, height, dc, x, 0, 0x00EE0086);
+        }
+        sleep(0);
+    }
+}
+
+function rotateWarp(milliseconds) {
+    let dc = GetDC(0);
+    let end = now() + milliseconds;
+    while (now() < end) {
+        let rect = screenRect();
+        PlgBlt(dc,
+            [[rect.left + 10, rect.top - 10], [rect.right + 10, rect.top + 10], [rect.left - 10, rect.bottom - 10]],
+            dc, rect.left, rect.top, rect.width, rect.height);
+        sleep(0);
+    }
+}
+
+function LAST2(milliseconds) {
+    // The original starts move(), rotate() and whiteness() as three threads,
+    // then terminates them after 30 seconds. rotate() spends its first 180
+    // seconds in the w1-w4 wave, so that is the part visible during LAST2.
+    let end = now() + milliseconds;
+    while (now() < end) {
+        move(300);
+        w1(100);
+        w2(100);
+        w3(100);
+        w4(100);
+        whiteness(300);
+    }
+}
+
+function Purple(milliseconds) {
+    let dc = GetDC(0);
+    let width = GetSystemMetrics(0);
+    let height = GetSystemMetrics(1);
+    let end = now() + milliseconds;
+    while (now() < end) {
+        SelectObject(dc, CreateSolidBrush(RGB(0, 255, 0)));
+        PatBlt(dc, 0, 0, width, height, 0x5A0049);
+        sleep(0);
+    }
+}
+
+function COLOR_RGB(milliseconds) {
+    let dc = GetDC(0);
+    let width = GetSystemMetrics(0);
+    let height = GetSystemMetrics(1);
+    let end = now() + milliseconds;
+    while (now() < end) {
+        SelectObject(dc, randomBrush());
+        PatBlt(dc, 0, 0, width, height, 0x5A0049);
+        sleep(1000);
+    }
+}
+
+function COLOR_RGB2(milliseconds) {
+    let dc = GetDC(0);
+    let width = GetSystemMetrics(0);
+    let height = GetSystemMetrics(1);
+    let end = now() + milliseconds;
+    while (now() < end) {
+        let y = 0;
+        while (y < height) {
+            BitBlt(dc, 0, y, width, 3, dc, 0, y, 0x008800C6);
+            y = y + 9;
+        }
+        StartGlitch(0.1, 300);
+        sleep(0);
+    }
+}
+
+function TaskDesk(milliseconds) {
+    let dc = GetDC(0);
+    let width = GetSystemMetrics(0);
+    let height = GetSystemMetrics(1);
+    let end = now() + milliseconds;
+    while (now() < end) {
+        let y = random(0, height);
+        BitBlt(dc, 0, 0, width, height, dc, 0, y, 0x008800C6);
+        sleep(500);
+    }
+}
+
+function killscreen(milliseconds) {
+    let dc = GetDC(0);
+    let end = now() + milliseconds;
+    while (now() < end) {
+        let width = GetSystemMetrics(0);
+        let height = GetSystemMetrics(1);
+        let y = random(0, height);
+        if (random(0, 4) != 0) {
+            BitBlt(dc, 0, y, width, 15, dc, 1, y, 0x00CC0020);
+        } else {
+            BitBlt(dc, 1, y, width, 15, dc, 0, y, 0x00CC0020);
+        }
+        sleep(0);
+    }
+}
+
+function w1(milliseconds) {
+    let dc = GetDC(0);
+    let end = now() + milliseconds;
+    while (now() < end) {
+        let y = random(0, GetSystemMetrics(1));
+        BitBlt(dc, 0, y, GetSystemMetrics(0), 15, dc, 1, y, 0x00EE0086);
+        sleep(0);
+    }
+}
+
+function w2(milliseconds) {
+    let dc = GetDC(0);
+    let end = now() + milliseconds;
+    while (now() < end) {
+        let y = random(0, GetSystemMetrics(1));
+        BitBlt(dc, 0, y, GetSystemMetrics(0), 15, dc, 1, y, 0x00660046);
+        sleep(0);
+    }
+}
+
+function w3(milliseconds) {
+    let dc = GetDC(0);
+    let end = now() + milliseconds;
+    while (now() < end) {
+        let y = random(0, GetSystemMetrics(1));
+        BitBlt(dc, 0, y, GetSystemMetrics(0), 15, dc, 1, y, 0x008800C6);
+        sleep(0);
+    }
+}
+
+function w4(milliseconds) {
+    let dc = GetDC(0);
+    let end = now() + milliseconds;
+    while (now() < end) {
+        let y = random(0, GetSystemMetrics(1));
+        BitBlt(dc, 0, y, GetSystemMetrics(0), 15, dc, 1, y, 0x00CC0020);
+        sleep(0);
+    }
+}
+
+function rotate(milliseconds) {
+    // The original rotate() runs a 180 s w1-w4 wave, then starts a 120 s
+    // killscreen thread while Left1/Right1 spin the screen for 120 s, then
+    // spends 120 s calling TaskDesk. Keep those proportions and interleave the
+    // killscreen because YDS has no threads.
+    let total = milliseconds || 420000;
+    let waveMs = floor(total * 180 / 420);
+    let spinMs = floor(total * 120 / 420);
+    let deskMs = total - waveMs - spinMs;
+
+    let waveEnd = now() + waveMs;
+    while (now() < waveEnd) {
+        w1(80);
+        w2(80);
+        w3(80);
+        w4(80);
+    }
+
+    let spinEnd = now() + spinMs;
+    while (now() < spinEnd) {
+        let slice = min(500, max(0, spinEnd - now()));
+        if (slice <= 0) break;
+        killscreen(slice);
+        Left(min(500, max(0, spinEnd - now())));
+        Right(min(500, max(0, spinEnd - now())));
+    }
+
+    let deskEnd = now() + deskMs;
+    while (now() < deskEnd) {
+        TaskDesk(500);
+    }
+}
+
+function wave(milliseconds) {
+    let dc = GetDC(0);
+    let end = now() + milliseconds;
+    while (now() < end) {
+        let width = GetSystemMetrics(0);
+        let height = GetSystemMetrics(1);
+        let y = random(0, height);
+        if (random(0, 4) != 0) {
+            BitBlt(dc, 0, y, width, 15, dc, 1, y, 0x00CC0020);
+        } else {
+            BitBlt(dc, 1, y, width, 15, dc, 0, y, 0x00CC0020);
+        }
+        sleep(0);
+    }
+}
+
+// ============================================================================
+// Entry point
+// ============================================================================
+
+function runSolaris() {
+    Print("Seeding GDI surface...");
+    SeedScreen(now() & 0x7FFFFFFF);
+    ShowCursor();
+    StartCursorTrail(18);
+    Run("notepad");
+    sleep(200);
+    SetWindowText(FindWindow("", "Notepad"), "solaris-v2.cpp");
+
+    // NOTE: solaris-v2.cpp contains no audio code, but the wiki documents its
+    // sound as randomly generated. Every phase asks yanderOS for a new random
+    // bytebeat expression, rate and volume.
+    Print("Random bytebeat soundtrack");
+    solarisSound();
+
+    Print("HITBMAP");
+    // Every duration is long enough to show the routine's native cadence
+    // (1000 ms PATINVERT, 10 ms circle steps, 2100 ms CircleR flips, 50 ms
+    // shake frames) instead of flashing past in under a second.
+    HITBMAP(4000);
+    Print("Circle / Circle2 / CircleR");
+    Circle(2500);
+    Circle2(2500);
+    CircleR(4200);
+    Print("Shake");
+    Shake(2000);
+    Print("dizzy / h1 / h2");
+    solarisSound();
+    // dizzy is one full native Left(5 s) + Right(5 s) cycle.
+    dizzy(10000);
+    h1(2000);
+    h2(2000);
+    Print("FIRST3 / FIRST");
+    solarisSound();
+    FIRST3(3000);
+    FIRST(3000);
+    Print("Cubes");
+    Cubes(2000);
+    Print("Squares");
+    Squares(4000);
+    Squares2(4000);
+    Squares3(3000);
+    Print("Dun / Dun2 / move");
+    Dun(3000);
+    Dun2(3000);
+    move(3000);
+    Print("whiteness / rotate");
+    whiteness(2000);
+    rotateWarp(3000);
+    Print("Purple / COLOR_RGB");
+    solarisSound();
+    Purple(2000);
+    COLOR_RGB(3000);
+    COLOR_RGB2(2000);
+    Print("LAST2 / killscreen / wave");
+    solarisSound();
+    // LAST2 is exactly 30 seconds in the original.
+    LAST2(30000);
+    killscreen(15000);
+    wave(3000);
+    Print("rotate / TaskDesk");
+    solarisSound();
+    // rotate() keeps the original 180 s / 120 s / 120 s proportions, scaled to
+    // a 42-second demo phase.
+    rotate(42000);
+
+    Print("Solaris finished. No real data was harmed.");
+    StopBytebeat();
+    StopCursorTrail();
+    HideCursor();
+    Clear();
+}
+
+runSolaris();

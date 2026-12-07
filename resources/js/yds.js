@@ -8,7 +8,7 @@
 
 const KEYWORDS = new Set([
     'let', 'var', 'const', 'if', 'else', 'while', 'for', 'repeat', 'break', 'continue',
-    'return', 'true', 'false', 'null', 'undefined',
+    'return', 'function', 'fn', 'true', 'false', 'null', 'undefined',
 ]);
 
 const MULTI_OPERATORS = [
@@ -180,6 +180,7 @@ class Parser {
             if (token.value === 'while') return this.parseWhile();
             if (token.value === 'repeat') return this.parseRepeat();
             if (token.value === 'for') return this.parseFor();
+            if (token.value === 'function' || token.value === 'fn') return this.parseFunction();
             if (token.value === 'break') { this.next(); return { type: 'Break', line: token.line }; }
             if (token.value === 'continue') { this.next(); return { type: 'Continue', line: token.line }; }
             if (token.value === 'return') {
@@ -253,6 +254,24 @@ class Parser {
         if (!this.is(')')) update = this.parseExpression();
         this.expect(')');
         return { type: 'For', init, test, update, body: this.parseStatement(), line };
+    }
+
+    parseFunction() {
+        const line = this.next().line;
+        const name = this.next();
+        if (name.type !== 'identifier') throw new Error('Expected a function name on line ' + name.line);
+        this.expect('(');
+        const params = [];
+        if (!this.is(')')) {
+            do {
+                const param = this.next();
+                if (param.type !== 'identifier') throw new Error('Expected a parameter name on line ' + param.line);
+                params.push(param.value);
+            } while (this.match(','));
+        }
+        this.expect(')');
+        const body = this.parseBlock();
+        return { type: 'Function', name: name.value, params, body, line };
     }
 
     parseExpression() {
@@ -377,12 +396,16 @@ class Parser {
             const operator = this.next().value;
             return { type: 'Unary', operator, argument: this.parseUnary(), line: this.peek().line };
         }
+        if (this.is('++') || this.is('--')) {
+            const operator = this.next().value;
+            return { type: 'Update', operator, prefix: true, target: this.parseUnary(), line: this.peek().line };
+        }
         return this.parsePostfix();
     }
 
     parsePostfix() {
         let expression = this.parsePrimary();
-        while (this.is('[') || this.is('.')) {
+        while (this.is('[') || this.is('.') || this.is('(') || this.is('++') || this.is('--')) {
             if (this.match('[')) {
                 const index = this.parseExpression();
                 this.expect(']');
@@ -391,6 +414,16 @@ class Parser {
                 const property = this.next();
                 if (property.type !== 'identifier') throw new Error('Expected a property name on line ' + property.line);
                 expression = { type: 'Member', object: expression, property: property.value, line: expression.line };
+            } else if (this.match('(')) {
+                const args = [];
+                if (!this.is(')')) {
+                    do { args.push(this.parseExpression()); } while (this.match(','));
+                }
+                this.expect(')');
+                expression = { type: 'Call', callee: expression, args, line: expression.line };
+            } else {
+                const operator = this.next().value;
+                expression = { type: 'Update', operator, prefix: false, target: expression, line: expression.line };
             }
         }
         return expression;
@@ -484,6 +517,12 @@ class Environment {
 class StopSignal extends Error {}
 class BreakSignal extends Error {}
 class ContinueSignal extends Error {}
+class ReturnSignal extends Error {
+    constructor(value) {
+        super('return');
+        this.value = value;
+    }
+}
 
 function isTruthy(value) {
     return Boolean(value);
@@ -501,13 +540,15 @@ function stringify(value) {
 export function createYdsRunner(source, api = {}, options = {}) {
     const onLog = typeof options.onLog === 'function' ? options.onLog : () => {};
     const onError = typeof options.onError === 'function' ? options.onError : () => {};
-    const maxSteps = Math.max(1000, Number(options.maxSteps) || 250000);
+    const sourceText = String(source ?? '');
+    const directive = /@yds-max-steps\s+(\d+)/i.exec(sourceText);
+    const maxSteps = Math.max(1000, Number(directive?.[1]) || Number(options.maxSteps) || 250000);
     let stopped = false;
     let steps = 0;
     const timers = new Set();
     let ast;
     try {
-        ast = new Parser(tokenize(String(source ?? ''))).parseProgram();
+        ast = new Parser(tokenize(sourceText)).parseProgram();
     } catch (error) {
         const result = { ok: false, stopped: false, error: error.message };
         onError(error.message);
@@ -563,10 +604,31 @@ export function createYdsRunner(source, api = {}, options = {}) {
         min: (...values) => Math.min(...values.map(Number)),
         max: (...values) => Math.max(...values.map(Number)),
         sqrt: value => Math.sqrt(Number(value)),
+        cbrt: value => Math.cbrt(Number(value)),
         pow: (base, exponent) => Math.pow(Number(base), Number(exponent)),
         sin: value => Math.sin(Number(value)),
         cos: value => Math.cos(Number(value)),
         tan: value => Math.tan(Number(value)),
+        asin: value => Math.asin(Number(value)),
+        acos: value => Math.acos(Number(value)),
+        atan: value => Math.atan(Number(value)),
+        atan2: (y, x) => Math.atan2(Number(y), Number(x)),
+        sinh: value => Math.sinh(Number(value)),
+        cosh: value => Math.cosh(Number(value)),
+        tanh: value => Math.tanh(Number(value)),
+        exp: value => Math.exp(Number(value)),
+        expm1: value => Math.expm1(Number(value)),
+        log: value => Math.log(Number(value)),
+        log10: value => Math.log10(Number(value)),
+        log2: value => Math.log2(Number(value)),
+        hypot: (...values) => Math.hypot(...values.map(Number)),
+        fmod: (left, right) => Number(left) % Number(right),
+        ldexp: (value, exponent) => Number(value) * Math.pow(2, Number(exponent)),
+        scalbn: (value, exponent) => Number(value) * Math.pow(2, Number(exponent)),
+        trunc: value => Math.trunc(Number(value)),
+        sign: value => Math.sign(Number(value)),
+        clamp: (value, low, high) => Math.min(Number(high), Math.max(Number(low), Number(value))),
+        lerp: (start, end, amount) => Number(start) + (Number(end) - Number(start)) * Number(amount),
         pi: () => Math.PI,
         now: () => Date.now(),
         len: value => value == null ? 0 : (typeof value === 'string' || Array.isArray(value)) ? value.length : Object.keys(value).length,
@@ -597,6 +659,22 @@ export function createYdsRunner(source, api = {}, options = {}) {
                 return isTruthy(await evaluate(node.test, env))
                     ? evaluate(node.consequent, env)
                     : evaluate(node.alternate, env);
+            case 'Function': {
+                const declared = async (...args) => {
+                    const scope = new Environment(env);
+                    node.params.forEach((param, index) => scope.declare(param, args[index]));
+                    try {
+                        await execute(node.body, scope);
+                    } catch (error) {
+                        if (error instanceof ReturnSignal) return error.value;
+                        throw error;
+                    }
+                    return null;
+                };
+                declared.ydsName = node.name;
+                declared.ydsParams = node.params;
+                return declared;
+            }
             case 'Unary': {
                 const value = await evaluate(node.argument, env);
                 if (node.operator === '!') return !isTruthy(value);
@@ -662,6 +740,19 @@ export function createYdsRunner(source, api = {}, options = {}) {
                 }
                 throw new Error('Invalid assignment on line ' + node.line);
             }
+            case 'Update': {
+                const previous = await evaluate(node.target, env);
+                const value = Number(previous) + (node.operator === '++' ? 1 : -1);
+                if (node.target.type === 'Identifier') env.set(node.target.name, value);
+                else if (node.target.type === 'Member') {
+                    const object = await evaluate(node.target.object, env);
+                    const key = node.target.property ?? await evaluate(node.target.index, env);
+                    object[key] = value;
+                } else {
+                    throw new Error('Invalid update on line ' + node.line);
+                }
+                return node.prefix ? value : previous;
+            }
             case 'Call': {
                 let fn;
                 if (node.callee.type === 'Identifier') {
@@ -696,6 +787,9 @@ export function createYdsRunner(source, api = {}, options = {}) {
                     const value = declaration.value ? await evaluate(declaration.value, env) : null;
                     env.declare(declaration.name, value);
                 }
+                return;
+            case 'Function':
+                env.declare(node.name, await evaluate(node, env));
                 return;
             case 'If':
                 if (isTruthy(await evaluate(node.test, env))) await execute(node.consequent, env);
@@ -739,7 +833,7 @@ export function createYdsRunner(source, api = {}, options = {}) {
             }
             case 'Break': throw new BreakSignal();
             case 'Continue': throw new ContinueSignal();
-            case 'Return': return;
+            case 'Return': throw new ReturnSignal(node.value ? await evaluate(node.value, env) : null);
             default:
                 throw new Error('Unknown statement ' + node.type);
         }

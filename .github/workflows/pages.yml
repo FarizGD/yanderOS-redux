@@ -1,3 +1,8 @@
+# IMPORTANT: Settings -> Pages -> Build and deployment -> Source must be
+# "GitHub Actions". If it is left on "Deploy from a branch", GitHub also runs
+# its legacy branch build against the raw sources, which can overwrite the
+# bundled dist output and serve resources/js/desktop.js directly (failing on
+# bare imports and import.meta.env).
 name: Build and deploy yanderOS
 
 on:
@@ -24,12 +29,25 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
+          cache: npm
+      - name: Ensure Pages uses GitHub Actions
+        # Best effort: requires the workflow token to have Pages write access.
+        # When this succeeds it disables the legacy branch build that can race
+        # this workflow and publish unbundled source files.
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          curl -fsS -X PUT \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            -H "X-GitHub-Api-Version: 2022-11-28" \
+            "https://api.github.com/repos/${{ github.repository }}/pages" \
+            -d '{"build_type":"workflow"}'
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v5
-        with:
-          enablement: true
       - name: Install dependencies
-        run: npm install --no-audit --no-fund
+        run: npm ci --no-audit --no-fund
       - name: Build static site
         run: npm run build
         env:

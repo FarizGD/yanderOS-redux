@@ -1,0 +1,932 @@
+// ============================================================================
+// Monoxide (Clean) - a yanderOS 10 / YDS port of Monoxide
+// ============================================================================
+//
+// Original: "Monoxide" by the Monoxide project (AGPL-3.0).
+// This port keeps the original GDI shaders, cursor/window abuse and audio
+// payload structure. The MBR overwrite, bootloader wipe, file deletion,
+// process-critical trick and forced shutdown payloads have been removed.
+//
+// Everything runs inside the sandboxed yanderOS desktop. Nothing here can
+// touch the real computer, real files, real cursor, real keyboard, network or
+// boot sector. Press Ctrl+Shift+Esc to stop the script and clear the canvas.
+//
+// Port fidelity: 1:0.8. All 21 GDI shaders, the final shader, and the 16
+// AudioSequence payloads plus FinalAudioSequence are present. The shaders run
+// at a low internal resolution and upscale to the screen; the audio sequences
+// are synthesised sample-for-sample in resources/js/audio-sequences.js.
+//
+// @yds-max-steps 120000000
+// ============================================================================
+
+Print("Monoxide (Clean) for yanderOS 10");
+Print("MBR payload removed. GDI payloads retained.");
+
+// The run sequence is at the end of the file so every function is declared
+// before the first call.
+
+// ============================================================================
+// Ported math and color helpers
+// ============================================================================
+
+let xsState = 0;
+let shaderThreeSeed = 0;
+let PI = 3.141592653589793;
+
+function seedXorshift32(seed) {
+    xsState = seed | 0;
+    if (xsState == 0) {
+        xsState = 1;
+    }
+}
+
+function xorshift32() {
+    let x = xsState | 0;
+    x = (x ^ (x << 13)) | 0;
+    x = (x ^ (x >>> 17)) | 0;
+    x = (x ^ (x << 5)) | 0;
+    xsState = x | 0;
+    return xsState >>> 0;
+}
+
+function fastSine(value) {
+    return sin(value);
+}
+
+function fastCosine(value) {
+    return cos(value);
+}
+
+function waveSquare(t, freq, count) {
+    let phase = 2 * freq * (t / count);
+    if (floor(phase) % 2 == 0) {
+        return 1;
+    }
+    return -1;
+}
+
+function waveTriangle(t, freq, count) {
+    let period = count / freq;
+    let phase = t / period;
+    return 4 * abs(phase - floor(phase) - 0.5) - 1;
+}
+
+function waveSawtooth(t, freq, count) {
+    return fmod(t / count, 1 / freq) * freq * 2 - 1;
+}
+
+function clampByte(value) {
+    if (value != value) {
+        return 0;
+    }
+    if (value < 0) {
+        return 0;
+    }
+    if (value > 255) {
+        return 255;
+    }
+    return floor(value);
+}
+
+function wrap(value, maximum) {
+    if (maximum < 1) {
+        return 0;
+    }
+    let v = value;
+    if (v != v) {
+        v = 0;
+    }
+    if (v > 1000000000) {
+        v = 1000000000;
+    }
+    if (v < -1000000000) {
+        v = -1000000000;
+    }
+    let result = v % maximum;
+    if (result < 0) {
+        result = result + maximum;
+    }
+    return floor(result);
+}
+
+function reflect2D(value, maximum) {
+    let v = value;
+    if (v != v) {
+        v = 0;
+    }
+    let magnitude = floor(abs(v));
+    if (maximum < 1) {
+        return 0;
+    }
+    let quotient = floor(magnitude / maximum);
+    let remainder = magnitude % maximum;
+    if (quotient % 2 == 1) {
+        return maximum - remainder;
+    }
+    return remainder;
+}
+
+function channelR(color) { return color & 255; }
+function channelG(color) { return (color >> 8) & 255; }
+function channelB(color) { return (color >> 16) & 255; }
+function packRgb(r, g, b) { return RGB(clampByte(r), clampByte(g), clampByte(b)); }
+
+function rgbToHsl(color) {
+    let r = channelR(color) / 255;
+    let g = channelG(color) / 255;
+    let b = channelB(color) / 255;
+    let rgbMin = min(r, min(g, b));
+    let rgbMax = max(r, max(g, b));
+    let delta = rgbMax - rgbMin;
+    let h = 0;
+    let s = 0;
+    let l = (rgbMax + rgbMin) / 2;
+
+    if (delta != 0) {
+        if (l < 0.5) {
+            s = delta / (rgbMax + rgbMin);
+        } else {
+            s = delta / (2 - rgbMax - rgbMin);
+        }
+        let deltaR = ((rgbMax - r) / 6 + delta / 2) / delta;
+        let deltaG = ((rgbMax - g) / 6 + delta / 2) / delta;
+        let deltaB = ((rgbMax - b) / 6 + delta / 2) / delta;
+        if (r == rgbMax) {
+            h = deltaB - deltaG;
+        } else {
+            if (g == rgbMax) {
+                h = 1 / 3 + deltaR - deltaB;
+            } else {
+                if (b == rgbMax) {
+                    h = 2 / 3 + deltaG - deltaR;
+                }
+            }
+        }
+        if (h < 0) {
+            h = h + 1;
+        }
+        if (h > 1) {
+            h = h - 1;
+        }
+    }
+    return [h, s, l];
+}
+
+function hslToRgb(h, s, l) {
+    let hue = h - floor(h);
+    if (hue < 0) {
+        hue = hue + 1;
+    }
+    let r = l;
+    let g = l;
+    let b = l;
+    let v;
+    if (l <= 0.5) {
+        v = l * (1 + s);
+    } else {
+        v = l + s - l * s;
+    }
+    if (v > 0) {
+        let m = l + l - v;
+        let sv = (v - m) / v;
+        hue = hue * 6;
+        let sextant = floor(hue);
+        let fract = hue - sextant;
+        let vsf = v * sv * fract;
+        let mid1 = m + vsf;
+        let mid2 = v - vsf;
+        if (sextant == 0) { r = v; g = mid1; b = m; }
+        if (sextant == 1) { r = mid2; g = v; b = m; }
+        if (sextant == 2) { r = m; g = v; b = mid1; }
+        if (sextant == 3) { r = m; g = mid2; b = v; }
+        if (sextant == 4) { r = mid1; g = m; b = v; }
+        if (sextant == 5) { r = v; g = m; b = mid2; }
+    }
+    return packRgb(r * 255, g * 255, b * 255);
+}
+
+// ============================================================================
+// GDI shader ports
+// ============================================================================
+
+function GdiShader1(src, t, w, h) {
+    let dst = [];
+    let div = t / 30;
+    let a = floor(fastSine(div) * 5);
+    let b = floor(fastCosine(div) * 5);
+    for (let y = 0; y < h; y++) {
+        for (let x = 0; x < w; x++) {
+            let u = wrap(x + a, w);
+            let v = wrap(y + b, h);
+            let index = y * w + x;
+            let source = src[v * w + u];
+            dst[index] = packRgb(
+                channelR(source) + (255 - channelR(src[index])) / 32,
+                channelG(source) + (255 - channelG(src[index])) / 32,
+                channelB(source) + (255 - channelB(src[index])) / 32
+            );
+        }
+    }
+    return dst;
+}
+
+function GdiShader2(src, t, w, h) {
+    let dst = [];
+    for (let y = 0; y < h; y++) {
+        let yy = y / 20;
+        for (let x = 0; x < w; x++) {
+            let div = t / 4;
+            let a = floor(fastSine(div + yy) * 10);
+            let b = floor(fastCosine(div + x / 20) * 40);
+            let u = wrap(x + a, w);
+            let v = wrap(y + b, h);
+            let index = y * w + x;
+            let source = src[v * w + u];
+            let divisor = (0x101010 | (t & y) | ((t & x) << 8) | (t << 16)) + 1;
+            let rgb = floor(src[v * w + x] / divisor);
+            if (rgb == 0) {
+                rgb = 2;
+            }
+            let value = floor(source / rgb);
+            if (value == 0) {
+                value = 0xFFFFFF;
+            }
+            dst[index] = value;
+        }
+    }
+    return dst;
+}
+
+function GdiShader3(src, t, w, h) {
+    let dst = [];
+    let tt = t / 10;
+    for (let y = 0; y < h; y++) {
+        let yy = y / 25;
+        for (let x = 0; x < w; x++) {
+            let a = floor(fastCosine(yy + tt) * 16);
+            let u = wrap(x + a, w);
+            let v = y;
+            let index = y * w + x;
+            let source = src[v * w + u];
+            let f = 1 / 8;
+            let color = packRgb(
+                channelR(src[index]) * f + channelR(source) * (1 - f),
+                channelG(src[index]) * f + channelG(source) * (1 - f),
+                channelB(src[index]) * f + channelB(source) * (1 - f)
+            );
+            let hsl = rgbToHsl(color);
+            hsl[0] = fmod(hsl[0] + 1 / 45 + (x + y) / ((w + h) * 64), 1);
+            dst[index] = hslToRgb(hsl[0], hsl[1], hsl[2]);
+        }
+    }
+    return dst;
+}
+
+function GdiShader4(src, t, w, h) {
+    let dst = [];
+    let tt = t / 5000;
+    let a = t / 50;
+    let b = fastSine(a) * tt;
+    let c = fastCosine(a) * tt;
+    let centerX = w / 2;
+    let centerY = h / 2;
+    while (b < 0) { b = b + PI; }
+    while (c < 0) { c = c + PI; }
+    let cb = fastCosine(b);
+    let sb = fastSine(b);
+    let cc = fastCosine(c);
+    let sc = fastSine(c);
+    for (let y = 0; y < h; y++) {
+        for (let x = 0; x < w; x++) {
+            let u = reflect2D((x - centerX) * cb - (y - centerY) * sc + centerX, w);
+            let v = reflect2D((x - centerX) * sc + (y - centerY) * cb + centerY, h);
+            let index = y * w + x;
+            let value = src[v * w + u] ^ src[index];
+            if (floor(t / 32) % 2 == 1) {
+                value = ~value;
+            }
+            dst[index] = value & 0xFFFFFF;
+        }
+    }
+    return dst;
+}
+
+function GdiShader5(src, t, w, h) {
+    let dst = [];
+    for (let y = 0; y < h; y++) {
+        for (let x = 0; x < w; x++) {
+            let u = wrap(~((x + t) & y), w);
+            let v = wrap(~((y + t) & x), h);
+            let index = y * w + x;
+            dst[index] = src[v * w + u] ^ src[index];
+        }
+    }
+    return dst;
+}
+
+function GdiShader6(src, t, w, h) {
+    let dst = [];
+    let div = t / 20;
+    let a = fastCosine(div) * 2 * PI;
+    let shiftLeft = (xorshift32() & 1) == 1;
+    let channels = xorshift32() & 7;
+    for (let y = 0; y < h; y++) {
+        for (let x = 0; x < w; x++) {
+            let b = (x + y + t * 32) / 100;
+            let c = fastSine(a + b) * 10;
+            let u = reflect2D(x + a, w);
+            let v = reflect2D(y + c, h);
+            let source = src[v * w + x];
+            let value;
+            if (shiftLeft) {
+                value = (source << 1) & 0xFFFFFF;
+            } else {
+                value = source >> 1;
+            }
+            value = value ^ source;
+            if ((channels & 1) != 0) { value = value | (source & 255); }
+            if ((channels & 2) != 0) { value = value | (source & 0x00FF00); }
+            if ((channels & 4) != 0) { value = value | (source & 0xFF0000); }
+            dst[y * w + u] = value & 0xFFFFFF;
+        }
+    }
+    return dst;
+}
+
+function GdiShader7(src, t, w, h) {
+    let dst = [];
+    let operation = xorshift32() % 3;
+    for (let y = 0; y < h; y++) {
+        for (let x = 0; x < w; x++) {
+            let u = wrap((x + t * 2) ^ (y + t * 8) ^ t, w);
+            let v = wrap((x + t * 8) + (y + t * 2) ^ t, h);
+            let index = y * w + x;
+            let source = src[v * w + u];
+            if (operation != 0) {
+                dst[index] = source | src[index];
+            } else {
+                dst[index] = source & src[index];
+            }
+        }
+    }
+    return dst;
+}
+
+function GdiShader8(src, t, w, h) {
+    let dst = [];
+    let div = t / 10;
+    let a = fastSine(div) * 32;
+    let b = fastCosine(div) * 32;
+    let f = 1 / 4;
+    for (let y = 0; y < h; y++) {
+        let wobble = waveTriangle(y, 10, h) * 16;
+        for (let x = 0; x < w; x++) {
+            let u = reflect2D(x + a + wobble, w);
+            let v = reflect2D(y + b, h);
+            let index = y * w + x;
+            let source = src[v * w + u];
+            let own = src[index];
+            if (own == 0) { own = 1; }
+            source = source & (source % ((own << 8) + 1));
+            let color = packRgb(
+                channelR(source) * f + channelR(own) * (1 - f),
+                channelG(source) * f + channelG(own) * (1 - f),
+                channelB(source) * f + channelB(own) * (1 - f)
+            );
+            let hsl = rgbToHsl(color);
+            hsl[0] = fmod(hsl[0] + (x + y) / 100000 + 0.05, 1);
+            hsl[1] = 1;
+            if (hsl[2] < 0.2) { hsl[2] = hsl[2] + 0.2; }
+            dst[index] = hslToRgb(hsl[0], hsl[1], hsl[2]);
+        }
+    }
+    return dst;
+}
+
+function GdiShader9(src, t, w, h) {
+    let dst = [];
+    let div = t / 10;
+    let a = fastSine(div) * 32;
+    let b = fastCosine(div) * 32;
+    let f = 1 / 32;
+    for (let y = 0; y < h; y++) {
+        let wobble = waveSawtooth(y, 10, h) * 16;
+        for (let x = 0; x < w; x++) {
+            let u = reflect2D(x + a + wobble, w);
+            let v = reflect2D(y + b, h);
+            let index = y * w + x;
+            let source = src[v * w + u];
+            let own = src[index];
+            if (own == 0) { own = 1; }
+            source = source & (source % ((own << 8) + 1));
+            let color = packRgb(
+                channelR(source) * f + channelR(own) * (1 - f),
+                channelG(source) * f + channelG(own) * (1 - f),
+                channelB(source) * f + channelB(own) * (1 - f)
+            );
+            let hsl = rgbToHsl(color);
+            hsl[0] = hsl[0] / 1.0125;
+            hsl[1] = hsl[1] / 1.0125;
+            hsl[2] = hsl[2] / 1.0125;
+            dst[index] = hslToRgb(hsl[0], hsl[1], hsl[2]);
+        }
+    }
+    return dst;
+}
+
+function GdiShader10(src, t, w, h) {
+    let dst = [];
+    let f = 1 / 64;
+    for (let y = 0; y < h; y++) {
+        for (let x = 0; x < w; x++) {
+            let u = wrap(x + ((t + y) % 64) * -1, w);
+            let v = wrap(y + (t + x) % 64, h);
+            let index = y * w + x;
+            let source = src[v * w + u];
+            let own = src[index];
+            let color = packRgb(
+                channelR(source) * f + channelR(own) * (1 - f),
+                channelG(source) * f + channelG(own) * (1 - f),
+                channelB(source) * f + channelB(own) * (1 - f)
+            );
+            let hsl = rgbToHsl(color);
+            hsl[1] = 0.5;
+            hsl[2] = hsl[2] * 1.125;
+            if (hsl[2] > 0.5) { hsl[2] = hsl[2] - 0.5; }
+            if (hsl[2] < 0.25) { hsl[2] = hsl[2] + 0.25; }
+            dst[index] = hslToRgb(hsl[0], hsl[1], hsl[2]);
+        }
+    }
+    return dst;
+}
+
+function GdiShader11(src, t, w, h) {
+    let dst = [];
+    let f = 1 / 4;
+    for (let y = 0; y < h; y++) {
+        for (let x = 0; x < w; x++) {
+            let u = x + y / (h / 16);
+            let v = y + u / (w / 16);
+            u = x + v / (h / 16);
+            u = wrap(u, w);
+            v = wrap(v, h);
+            let index = y * w + x;
+            let source = src[v * w + u];
+            let own = src[index];
+            let color = packRgb(
+                channelR(source) * f + channelR(own) * (1 - f),
+                channelG(source) * f + channelG(own) * (1 - f),
+                channelB(source) * f + channelB(own) * (1 - f)
+            );
+            let hsl = rgbToHsl(color);
+            if (hsl[1] < 0.5) { hsl[1] = 0.5; }
+            let target = round((xorshift32() + t) % 257) / 256;
+            if (round(hsl[0] * 10) / 10 != round(target * 10) / 10) {
+                hsl[0] = fmod(hsl[0] + 0.1, 1);
+            } else {
+                hsl[0] = fmod(hsl[0] + 0.5, 1);
+            }
+            dst[index] = hslToRgb(hsl[0], hsl[1], hsl[2]);
+        }
+    }
+    return dst;
+}
+
+function GdiShader12(src, t, w, h) {
+    let dst = [];
+    for (let y = 0; y < h; y++) {
+        let a = floor(waveSquare(t + y, 10, h) * 10);
+        for (let x = 0; x < w; x++) {
+            let u = wrap(x + a, w);
+            let index = y * w + x;
+            let value = src[y * w + u];
+            dst[index] = packRgb(
+                channelR(value) - 2,
+                channelG(value) + 1,
+                channelB(value) - 1
+            );
+        }
+    }
+    return dst;
+}
+
+function GdiShader13(src, t, w, h) {
+    let dst = [];
+    for (let y = 0; y < h; y++) {
+        let a = floor(waveTriangle(t * 4 + y, 10, h) * 10);
+        for (let x = 0; x < w; x++) {
+            let u = wrap(x + a, w);
+            let index = y * w + x;
+            let value = src[y * w + u];
+            dst[index] = packRgb(channelR(value) + 1, channelG(value) + 1, channelB(value) + 1);
+        }
+    }
+    return dst;
+}
+
+function GdiShader14(src, t, w, h) {
+    let dst = [];
+    for (let y = 0; y < h; y++) {
+        let a = floor(waveTriangle(t * 4 + y, 10, h) * waveSquare(t * 2 + y, 5, h) * 10);
+        for (let x = 0; x < w; x++) {
+            let u = wrap(x + a, w);
+            let index = y * w + x;
+            let value = src[y * w + u];
+            let add = x & y;
+            dst[index] = packRgb(channelR(value) + add, channelG(value) + add, channelB(value) + add);
+        }
+    }
+    return dst;
+}
+
+function GdiShader15(src, t, w, h) {
+    let dst = [];
+    for (let y = 0; y < h; y++) {
+        for (let x = 0; x < w; x++) {
+            let angle = atan2((y * 32) & t, (x * 32) & t);
+            let a = cosh(angle) * log10(t | 64) * 32;
+            let ratio = t / 10;
+            if (ratio > 1) { ratio = 1; }
+            if (ratio < -1) { ratio = -1; }
+            let b = exp(acos(ratio) + x);
+            let u = wrap(x + a, w);
+            let v = wrap(y + b, h);
+            let index = y * w + x;
+            let value = src[v * w + u];
+            dst[index] = packRgb(
+                channelB(value) ^ channelG(value),
+                channelG(value) ^ channelR(value),
+                channelR(value) ^ channelB(value)
+            );
+        }
+    }
+    return dst;
+}
+
+function GdiShader16(src, t, w, h) {
+    let dst = [];
+    for (let y = 0; y < h; y++) {
+        for (let x = 0; x < w; x++) {
+            let a = sinh(atan(((t + x) * 32) & t)) * log(t | 256) * 32;
+            let ratio = t / tanh(10);
+            if (ratio > 1) { ratio = 1; }
+            if (ratio < -1) { ratio = -1; }
+            let b = exp(asin(ratio) + (x + y));
+            let u = wrap(x + a, w);
+            let v = wrap(y - b, h);
+            let index = y * w + x;
+            let value = src[v * w + u];
+            dst[index] = packRgb(
+                channelB(value) | channelG(value),
+                channelG(value) | channelR(value),
+                channelR(value) | channelB(value)
+            );
+        }
+    }
+    return dst;
+}
+
+function GdiShader17(src, t, w, h) {
+    let dst = [];
+    for (let y = 0; y < h; y++) {
+        for (let x = 0; x < w; x++) {
+            let a = ldexp(atan(((t + x) * 16) & t), t + y) * scalbn(t | 256, (x & y) * 24) * 32;
+            let b = expm1(sqrt(t * hypot(10, t % 20)) + (x | y));
+            let u = wrap(x + b, w);
+            let v = wrap(y + a, h);
+            let index = y * w + x;
+            let value = src[v * w + u];
+            let hsl = rgbToHsl(value);
+            hsl[0] = fmod(channelR(value) / 255 + t / 128, 1);
+            hsl[1] = channelG(value) / 255;
+            hsl[2] = channelB(value) / 255;
+            dst[index] = hslToRgb(hsl[0], hsl[1], hsl[2]);
+        }
+    }
+    return dst;
+}
+
+function GdiShader18(src, t, w, h) {
+    let dst = [];
+    let c = 1 / 8;
+    for (let y = 0; y < h; y++) {
+        let a = waveTriangle(t * 8 + y / 2, 2, w) * waveSquare(t * 8 + y / 2, 2, h) * 4;
+        for (let x = 0; x < w; x++) {
+            let b = waveTriangle(t * 8 + x / 2, 2, w) * waveSquare(t * 8 + y / 2, 2, h) * 4;
+            let u = wrap(x + a, w);
+            let v = wrap(y + b, h);
+            let index = y * w + x;
+            let value = src[v * w + u];
+            let r = channelR(value) * c + (a * b) * (1 - c);
+            let g = channelG(value) + r / 16;
+            let bb = channelB(value);
+            if (bb == 0) { bb = 1; }
+            bb = bb + r / bb;
+            let hsl = rgbToHsl(packRgb(r, g, bb));
+            hsl[0] = fmod(hsl[0] + 0.01, 1);
+            hsl[1] = fmod(hsl[1] + hsl[0] + 0.01, 1);
+            hsl[2] = fmod(hsl[2] + hsl[0] + 0.01, 1);
+            dst[index] = hslToRgb(hsl[0], hsl[1], hsl[2]);
+        }
+    }
+    return dst;
+}
+
+function GdiShader19(src, t, w, h) {
+    let dst = [];
+    for (let y = 0; y < h; y++) {
+        let a = floor(fastSine(t / 8 + y / 64) * 4);
+        for (let x = 0; x < w; x++) {
+            let u = wrap(x + t + a, w);
+            let index = y * w + x;
+            let value = src[y * w + u];
+            let noise = (xorshift32() & 0x808080);
+            dst[index] = value + noise;
+        }
+    }
+    return dst;
+}
+
+function GdiShader20(src, t, w, h) {
+    let dst = [];
+    let rainbow = hslToRgb(fmod(t / 512, 1), 1, 0.5);
+    for (let y = 0; y < h; y++) {
+        let a = fastSine(t / 16 + y / 64) * 8;
+        let period = abs(floor(a * a)) + 1;
+        for (let x = 0; x < w; x++) {
+            let u = reflect2D(x + a, w);
+            let v = reflect2D(y ^ (y % period), h);
+            dst[y * w + x] = src[v * w + u] & rainbow;
+        }
+    }
+    return dst;
+}
+
+function GdiShader21(src, t, w, h) {
+    let dst = [];
+    for (let y = 0; y < h; y++) {
+        let rainbow = hslToRgb(fmod(t / 16 + y / h * 2, 1), 1, 0.5);
+        let a = fastSine(t / 16 + y / 64) * 8;
+        for (let x = 0; x < w; x++) {
+            let u = wrap(x * abs(fmod(a - floor(a * a), 1)) + x, w);
+            let v = wrap(y + floor(a * a), h);
+            dst[y * w + x] = (src[v * w + u] & 0xAAAAAA) | rainbow;
+        }
+    }
+    return dst;
+}
+
+function FinalGdiShader(src, t, w, h) {
+    let dst = [];
+    for (let y = 0; y < h; y++) {
+        let value = packRgb(xorshift32() % 256, 0, 0);
+        let gray = value & 255;
+        let color = RGB(gray, gray, gray);
+        for (let x = 0; x < w; x++) {
+            dst[y * w + x] = color;
+        }
+    }
+    return dst;
+}
+
+// ============================================================================
+// Audio payload port
+// ============================================================================
+// Monoxide has 16 AudioSequence functions and a FinalAudioSequence. They are
+// ported sample-for-sample in resources/js/audio-sequences.js and exposed to
+// scripts as PlayMonoxideSequence(index). The original played them in a loop;
+// here each GDI shader switches to the matching sequence.
+
+// ============================================================================
+// Original non-destructive payloads
+// ============================================================================
+
+function messageBoxThread() {
+    MessageBoxAsync(0, "Terrible decision.", "Terrible decision.", 0x34);
+}
+
+function enumGlobalWnd() {
+    let windows = GetWindows();
+    let index = 0;
+    while (index < len(windows)) {
+        let handle = windows[index].handle;
+        let garbage = "";
+        let glyph = 0;
+        while (glyph < 24) {
+            garbage = garbage + "!@#$%^&*()_+-=[]{};:,.<>/?~"[xorshift32() % 30];
+            glyph = glyph + 1;
+        }
+        SetWindowText(handle, garbage);
+        let rect = windows[index].rect;
+        MoveWindow(handle, rect.left + (xorshift32() % 3) - 1, rect.top + (xorshift32() % 3) - 1, rect.width, rect.height);
+        index = index + 1;
+    }
+}
+
+function cursorClicker() {
+    let x = xorshift32() % max(1, GetSystemMetrics(0));
+    let y = xorshift32() % max(1, GetSystemMetrics(1));
+    SetCursorPos(x, y);
+    ClickAt(x, y, xorshift32() % 2);
+}
+
+function cursorDraw() {
+    let dc = GetDC(0);
+    let count = xorshift32() % 5 + 1;
+    let i = 0;
+    while (i < count) {
+        DrawIcon(dc, xorshift32() % max(1, GetSystemMetrics(0)), xorshift32() % max(1, GetSystemMetrics(1)), 1);
+        i = i + 1;
+    }
+}
+
+// ============================================================================
+// Main loop
+// ============================================================================
+
+function runMonoxide() {
+    seedXorshift32(now() & 0x7FFFFFFF);
+    shaderThreeSeed = xorshift32();
+
+    Print("Seeding GDI surface...");
+    SeedScreen(xorshift32());
+    ShowCursor();
+
+    Run("notepad");
+    sleep(250);
+    SetWindowText(FindWindow("", "Notepad"), "Monoxide.exe");
+    TypeText("Monoxide (Clean)\n\nThe MBR payload was removed from this port.\nPress Ctrl+Shift+Esc to stop.\n");
+
+    let width = 48;
+    let height = 27;
+    let source = [];
+    let y = 0;
+    while (y < height) {
+        let x = 0;
+        while (x < width) {
+            let v = xorshift32();
+            source[y * width + x] = packRgb(v % 256, (v >> 8) % 256, (v >> 16) % 256);
+            x = x + 1;
+        }
+        y = y + 1;
+    }
+
+    let shaders = [
+        GdiShader1, GdiShader2, GdiShader3, GdiShader4, GdiShader5,
+        GdiShader6, GdiShader7, GdiShader8, GdiShader9, GdiShader10,
+        GdiShader11, GdiShader12, GdiShader13, GdiShader14, GdiShader15,
+        GdiShader16, GdiShader17, GdiShader18, GdiShader19, GdiShader20,
+        GdiShader21
+    ];
+
+    let tick = 0;
+    let audioOrder = [];
+    let audioPosition = 16;
+    let nextAudioAt = 0;
+    let nextCursorMess = 0;
+    let endAt = now() + 180000;
+
+    // Monoxide runs for three minutes (nCounter reaches 180000/TIMER_DELAY),
+    // switching to a random shader every 2.5-10 seconds and playing the audio
+    // sequences in a 30-second cycle, exactly like the original.
+    while (now() < endAt) {
+        let shaderIndex = xorshift32() % len(shaders);
+        let shader = shaders[shaderIndex];
+        Print("GDI shader " + (shaderIndex + 1));
+
+        let waitMs = 10000;
+        if (xorshift32() % 3 == 0) {
+            waitMs = (xorshift32() % 5) * 2500;
+        }
+        let shaderEnd = now() + waitMs;
+
+        while (now() < shaderEnd) {
+            tick = tick + 1;
+            let next = shader(source, tick, width, height);
+            BlitPixels(next, width, height);
+            source = next;
+
+            if (now() >= nextAudioAt) {
+                if (audioPosition >= 16) {
+                    audioOrder = [];
+                    let fill = 0;
+                    while (fill < 16) {
+                        audioOrder[fill] = fill + 1;
+                        fill = fill + 1;
+                    }
+                    // The original AudioPayloadThread builds a shuffled
+                    // piOrder array but then plays pAudioSequences[i] in the
+                    // loop, so the shuffle is dead code. Replicate the audible
+                    // result: sequences 1..16 in order, 30 seconds each.
+                    audioPosition = 0;
+                }
+                let audioIndex = audioOrder[audioPosition];
+                audioPosition = audioPosition + 1;
+                PlayMonoxideSequence(audioIndex, {
+                    seconds: 30,
+                    seed: xorshift32(),
+                    volume: 0.22
+                });
+                Print("Audio sequence " + audioIndex);
+                nextAudioAt = now() + 30000;
+            }
+
+            if (tick % 10 == 0) {
+                cursorDraw();
+                cursorClicker();
+            }
+            if (tick % 20 == 0) {
+                enumGlobalWnd();
+            }
+            if (now() >= nextCursorMess) {
+                SetCursorPos(xorshift32() % max(1, GetSystemMetrics(0)), xorshift32() % max(1, GetSystemMetrics(1)));
+                nextCursorMess = now() + 1000;
+            }
+            if (tick % 30 == 0) {
+                ShakeScreen(120);
+                InvertScreen(60);
+            }
+            PaintFrame(tick);
+            sleep(20);
+        }
+    }
+
+    Print("Final payload: overwriting the simulated boot sector...");
+    Print("(No physical drive is touched. The MBR text is drawn only.)");
+
+    let finalTick = 0;
+    PlayMonoxideSequence(25, { seconds: 30, seed: xorshift32(), volume: 0.24 });
+    Print("Final audio sequence");
+    // The original runs FinalGdiShader for the life of the final audio
+    // sequence and then forces shutdown. Run the same shader for 30 seconds,
+    // then leave a static, non-destructive explanation instead of rebooting.
+    let finalEnd = now() + 30000;
+    while (now() < finalEnd) {
+        finalTick = finalTick + 1;
+        source = FinalGdiShader(source, finalTick, width, height);
+        BlitPixels(source, width, height);
+        StartGlitch(0.25, 700);
+        ShakeScreen(200);
+        sleep(20);
+    }
+
+    let black = CreateSolidBrush(RGB(0, 0, 0));
+    let white = CreateFont(28, 700, false, "Consolas");
+    let small = CreateFont(16, 400, false, "Consolas");
+    let dc = GetDC(0);
+    SelectObject(dc, black);
+    FillRect(dc, { left: 0, top: 0, right: GetSystemMetrics(0), bottom: GetSystemMetrics(1) });
+    SelectObject(dc, white);
+    SetTextColor(dc, RGB(230, 230, 230));
+    SetBkMode(dc, 1);
+    TextOut(dc, 40, 80, "This system has been deleted by Monoxide.", 42);
+    SelectObject(dc, small);
+    TextOut(dc, 40, 130, "The MBR overwrite payload was removed from this yanderOS port.", 59);
+    TextOut(dc, 40, 156, "Press Ctrl+Shift+Esc to stop the simulation.", 46);
+
+    StopGlitch();
+    StopBytebeat();
+    StopCursorTrail();
+    HideCursor();
+    SetCursorPos(floor(GetSystemMetrics(0) / 2), floor(GetSystemMetrics(1) / 2));
+    Print("Monoxide (Clean) finished. No real data was harmed.");
+}
+
+function PaintFrame(tick) {
+    if (tick % 5 != 0) {
+        return;
+    }
+    let dc = GetDC(0);
+    let font = CreateFont(14 + tick % 18, 700, false, "Consolas");
+    SelectObject(dc, font);
+    SetTextColor(dc, RGB(255, 255, 255));
+    SetBkMode(dc, 1);
+    TextOut(dc, 20 + (tick * 17) % 400, 20 + (tick * 29) % 300, "MONOXIDE", 8);
+}
+
+// ============================================================================
+// Entry point
+// ============================================================================
+
+let first = MessageBox(0,
+    "WARNING!\n\n" +
+    "You have run a port of a Trojan known as Monoxide.exe. In this yanderOS simulation it can draw over the desktop, move windows, click things, and make noise.\n\n" +
+    "The real MBR overwrite, file deletion, critical-process trick and forced shutdown payloads have been removed from this port.\n\n" +
+    "Are you sure you want to run this?",
+    "Malware alert - Monoxide.exe", 0x34);
+
+if (first != 6) {
+    Print("Cancelled at the first warning.");
+} else {
+    let second = MessageBox(0,
+        "FINAL WARNING!!!\n\n" +
+        "This is a safe sandboxed port. It cannot damage the real computer. It will still be loud, chaotic and hard to close until you press Ctrl+Shift+Esc.\n\n" +
+        "Continue?",
+        "Malware alert - Monoxide.exe", 0x34);
+
+    if (second != 6) {
+        Print("Cancelled at the last warning.");
+    } else {
+        runMonoxide();
+    }
+}

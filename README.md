@@ -232,12 +232,13 @@ Language features: `let`/`var`/`const`, `if`/`else`, `while`, `for`, `repeat (n)
 
 ### Available functions
 
-- **GDI:** `GetDC`, `ReleaseDC`, `CreateCompatibleDC`, `CreateCompatibleBitmap`, `CreatePen`, `CreateSolidBrush`, `CreateFont`, `SelectObject`, `DeleteObject`, `DeleteDC`, `SetTextColor`, `SetBkColor`, `SetBkMode`, `MoveToEx`, `LineTo`, `Polyline`, `SetPixel`, `GetPixel`, `Rectangle`, `RoundRect`, `Ellipse`, `FillRect`, `FrameRect`, `TextOut`, `DrawText`, `PatBlt`, `BitBlt`, `StretchBlt`, `GetDeviceCaps`, `Clear`.
+- **GDI:** `GetDC`, `ReleaseDC`, `CreateCompatibleDC`, `CreateCompatibleBitmap`, `CreatePen`, `CreateSolidBrush`, `CreateFont`, `SelectObject`, `DeleteObject`, `DeleteDC`, `SetTextColor`, `SetBkColor`, `SetBkMode`, `MoveToEx`, `LineTo`, `Polyline`, `SetPixel`, `GetPixel`, `Rectangle`, `RoundRect`, `Ellipse`, `FillRect`, `FrameRect`, `TextOut`, `DrawText`, `PatBlt`, `BitBlt`, `StretchBlt`, `GetDeviceCaps`, `Clear`, `InvalidateRect`/`ClearRect`/`RedrawRect`. Screen-DC drawing stays on top until the desktop repaints it: opening, moving, resizing, minimizing or closing a window, or selecting a desktop icon erases only the updated rectangle, so art elsewhere is kept. Call `InvalidateRect({left, top, right, bottom})` (or `InvalidateRect(left, top, right, bottom)`) to erase a region yourself.
 - **Message boxes:** `MessageBox(owner, text, caption, type)`, `MessageBoxA`, `MessageBoxW`, `MessageBoxAsync` (shows the dialog and returns immediately), `MsgBox`, plus the `MB_OK`, `MB_YESNO`, `MB_ICONERROR`-style numeric flags.
 - **user32:** `FindWindow`, `GetForegroundWindow`, `SetForegroundWindow`, `IsWindow`, `GetWindows`, `ShowWindow`, `MoveWindow`, `SetWindowPos`, `GetWindowRect`, `GetClientRect`, `GetWindowText`, `SetWindowText`, `CloseWindow`, `GetDesktopWindow`, `GetSystemMetrics`, `GetCursorPos`, `SetCursorPos`, `ShowCursor`, `MoveCursor`, `HideCursor`, `ShowFakeCursor`, `MoveFakeCursor`, `HideFakeCursor`, `GetTickCount`.
 - **Desktop:** `Run`/`OpenApp`, `OpenFile`, `OpenURL`/`OpenWebsite`, `CreateDesktopIcon`, `DeleteDesktopIcon`, `CreateShortcut`, `RefreshDesktop`, `SetTheme`, `SetWallpaper`, `TypeText`/`SendKeys`, `Sleep`, `Beep`, `MessageBeep`.
 - **Safe effects:** `StartCursorTrail`, `StopCursorTrail`, `StartGlitch`, `StopGlitch`, `InvertScreen`, `ShakeScreen`, `StopAll`.
-- **Bytebeat:** `PlayBytebeat`, `StartBytebeat`, `Bytebeat`, `StopBytebeat`, `SetBytebeatVolume`, `GetBytebeat`, `IsBytebeatPlaying`, `OpenBytebeat`.
+- **Bytebeat:** `PlayBytebeat`, `StartBytebeat`, `Bytebeat`, `PlayRandomBytebeat`/`RandomBytebeat`/`RandomizeBytebeat`, `StopBytebeat`, `SetBytebeatVolume`, `GetBytebeat`, `IsBytebeatPlaying`, `OpenBytebeat`.
+- **Monoxide audio:** `PlayMonoxideSequence(index, options)` / `StartMonoxideSequence` — synthesises sequences `1`–`16`, or `25` for the final sequence.
 
 ### Bytebeat audio
 
@@ -260,6 +261,10 @@ StopBytebeat();
 
 Inside the expression, `t` is the sample index and `sr` is the sample rate. Bitwise operators (`&`, `|`, `^`, `~`, `<<`, `>>`, `>>>`), arithmetic, comparisons, ternaries, constants (`PI`, `E`), and safe Math functions (`sin`, `cos`, `floor`, `min`, `max`, `pow`, and others) are supported. Expressions are parsed and compiled from an allowlist, so uploaded scripts cannot execute arbitrary JavaScript. Expressions can also be saved as `.bb` or `.bytebeat` files and opened in Bytebeat Studio.
 
+To generate a fresh track instead of replaying a fixed one, call `PlayRandomBytebeat(options)`. It builds a random but always-valid bytebeat expression and accepts the same `sampleRate`, `duration`, `loop` and `volume` options. The `Solaris` port uses this because the Solaris wiki describes its sound as randomly generated.
+
+`PlayMonoxideSequence(index, options)` plays the ported Monoxide audio. `index` is `1`–`16`, or `25` for `FinalAudioSequence`; `options` accepts `seconds`, `seed` and `volume`. The samples are synthesised with the original `FastSine` table, `xorshift32`, and wave macros, and share the same single voice as bytebeat (so starting one stops the other).
+
 Press **Ctrl+Shift+Esc** or call `StopAll()` to stop scripts, bytebeat audio, and screen effects together.
 
 ### MEMZ (Clean) demo
@@ -267,6 +272,12 @@ Press **Ctrl+Shift+Esc** or call `StopAll()` to stop scripts, bytebeat audio, an
 `D:\Scripts\memz.yds` is a single-file, safe port of the non-destructive MEMZ payloads. Double-click it from **Data (D:)** to run it in the background. It asks for confirmation, then cycles through random programs and searches, simulated cursor movement, beeps, screen flashes, GDI error icons, message boxes, simulated typing, reversed window titles, a StretchBlt tunnel, BitBlt screen tearing, glitches, a cursor trail, and finally a full-screen fake blue screen drawn entirely on the GDI canvas.
 
 Nothing in the script touches the real operating system, files, cursor, keyboard, or network. It uses only yanderOS APIs. Press **Ctrl+Shift+Esc**, run `StopAll()`, or stop the script with the YDS Script Host **Stop** button to clear the canvas and effects.
+
+### Monoxide and Solaris (Clean)
+
+`D:\Scripts\Monoxide.yds` ports Monoxide's GDI shaders, cursor and window abuse, and all 16 `AudioSequence` payloads plus `FinalAudioSequence` (synthesised sample-for-sample). `D:\Scripts\Solaris.yds` ports every Solaris GDI routine and generates a random bytebeat soundtrack on each phase, matching the wiki's description of randomly generated sound. Both remove the MBR/boot payloads and only draw on the sandboxed canvas.
+
+The ports keep the original timing instead of flashing through every effect: MEMZ starts its ten payloads after the original cumulative delays (30 s, 60 s, 80 s … 305 s) and reuses each payload's own delay formula, Monoxide runs for 180 s and switches shaders every 2.5–10 s while playing 30-second audio sequences, and Solaris holds each routine for its native cadence (1000 ms PATINVERT steps, 10 ms circle steps, 2100 ms CircleR flips, 50 ms shake frames, a 30 s LAST2 phase, and the 180 s/120 s/120 s rotate proportions). The Monoxide port also runs `FinalGdiShader` for the 30-second final audio before leaving a static safety message instead of rebooting.
 
 ### Using the bridge from an app
 

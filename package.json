@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "node scripts/build-drive-manifest.mjs && vite",
+    "dev": "node scripts/build-drive-manifest.mjs && vite --host",
     "build": "node scripts/build-drive-manifest.mjs && vite build",
     "preview": "vite preview"
   },

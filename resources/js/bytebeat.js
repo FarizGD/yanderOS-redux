@@ -31,6 +31,38 @@ export const BYTEBEAT_PRESETS = [
     { name: 'Laser sweep', expression: '((t>>8)*sin(t/700))*4' },
 ];
 
+// Templates used to synthesise a fresh, always-valid bytebeat expression.
+// Solaris 2.0 is documented as generating its soundtrack at random, so the
+// port builds a new expression on demand instead of replaying a fixed track.
+const RANDOM_TEMPLATES = [
+    (a, b, c) => `t*(t>>${a}|t>>${b})>>(t>>${c})`,
+    (a, b, c) => `(t*${a}&t>>${b})|(t*${c}&t>>${a + b})`,
+    (a, b, c) => `((t>>${a})^((t>>${b})*${c}))&(t>>${c})`,
+    (a, b, c) => `(t*(t>>${b})&(t>>${a}))|((t>>${c})*${a})`,
+    (a, b, c) => `((t>>${a})|(t>>${b}))&(t*(t>>${c}))`,
+    (a, b, c) => `(t&t>>${a})^(t*${b}&t>>${c})`,
+    (a, b, c) => `((t>>${a})*${c})^(t>>${b})`,
+    (a, b, c) => `(t*(t>>${a})>>${b})|(t*${c}&t>>${c})`,
+    (a, b, c) => `t*(42&t>>${a})|(t>>${b})&(t*${c})`,
+];
+
+function randomInt(min, max) {
+    return Math.floor(Math.random() * (max - min + 1)) + min;
+}
+
+function randomParams() {
+    return [randomInt(2, 12), randomInt(3, 16), randomInt(2, 9)];
+}
+
+/** Build a random but syntactically valid bytebeat expression. */
+export function randomBytebeatExpression() {
+    const build = () => RANDOM_TEMPLATES[randomInt(0, RANDOM_TEMPLATES.length - 1)](...randomParams());
+    let expression = build();
+    if (Math.random() < 0.6) expression = '(' + expression + ')^(' + build() + ')';
+    if (Math.random() < 0.35) expression = '(' + expression + ')|(' + build() + ')';
+    return expression;
+}
+
 const MULTI_OPERATORS = ['>>>', '>>', '<<', '**', '<=', '>=', '==', '!=', '&&', '||'];
 
 function tokenize(source) {
@@ -337,6 +369,49 @@ export function playBytebeat(expression, options = {}) {
         loop,
         volume,
         samples: rendered.samples,
+        source,
+        gain,
+        startedAt: context.currentTime,
+        get playing() { return active === state; },
+    };
+    active = state;
+    source.onended = () => {
+        if (active === state) active = null;
+    };
+    source.start();
+    return state;
+}
+
+/**
+ * Play a pre-rendered PCM buffer, reusing the same single active voice as the
+ * bytebeat player. Used by the Monoxide audio-sequence port, which synthesises
+ * 16-bit samples instead of bytebeat bytes.
+ */
+export function playSamples(samples, sampleRate, options = {}) {
+    const context = ensureAudioContext();
+    stopBytebeat();
+    const volume = clampNumber(options.volume, 0, MAX_VOLUME, 0.18);
+    const loop = options.loop !== false;
+    const rate = Math.round(clampNumber(sampleRate, 4000, MAX_SAMPLE_RATE, 8000));
+    const data = samples instanceof Float32Array ? samples : Float32Array.from(samples);
+    const buffer = context.createBuffer(1, Math.max(1, data.length), rate);
+    if (typeof buffer.copyToChannel === 'function') buffer.copyToChannel(data, 0);
+    else buffer.getChannelData(0).set(data);
+    const gain = context.createGain();
+    gain.gain.value = volume;
+    const source = context.createBufferSource();
+    source.buffer = buffer;
+    source.loop = loop;
+    source.connect(gain);
+    gain.connect(context.destination);
+    const state = {
+        expression: String(options.label ?? 'samples'),
+        sampleRate: rate,
+        duration: data.length / rate,
+        mode: 'pcm16',
+        loop,
+        volume,
+        samples: data,
         source,
         gain,
         startedAt: context.currentTime,

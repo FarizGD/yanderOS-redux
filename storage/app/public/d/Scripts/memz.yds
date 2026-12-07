@@ -5,8 +5,15 @@
 // keyboard input, the network, or the host operating system. Everything is
 // drawn on the sandboxed GDI overlay or handled by yanderOS APIs.
 //
+// Pacing follows MEMZ-master/VCProject/MEMZ: each of the ten payload threads
+// starts after its original cumulative delay (30s, 60s, 80s ... 305s), then
+// runs at the delay returned by the original payload function. The safe demo
+// stops after seven minutes and draws a fake BSOD with GDI.
+//
 // Double-click this file to run it in the background.
 // Press Ctrl+Shift+Esc at any time to stop the script, audio, and effects.
+
+// @yds-max-steps 30000000
 
 Print("MEMZ (Clean) for yanderOS 10");
 Print("Safe sandbox port. Nothing leaves this browser tab.");
@@ -30,166 +37,244 @@ if (first != 6) {
     if (second != 6) {
         Print("Cancelled at the last warning.");
     } else {
-        Print("Starting MEMZ payload loop...");
+        Print("Starting MEMZ payload scheduler...");
         Clear();
 
+        // ------------------------------------------------------------------
+        // Original data tables (MEMZ data.cpp).
+        // ------------------------------------------------------------------
+
+        let sites = [
+            "http://google.co.ck/search?q=best+way+to+kill+yourself",
+            "http://google.co.ck/search?q=how+2+remove+a+virus",
+            "http://google.co.ck/search?q=mcafee+vs+norton",
+            "http://google.co.ck/search?q=how+to+send+a+virus+to+my+friend",
+            "http://google.co.ck/search?q=minecraft+hax+download+no+virus",
+            "http://google.co.ck/search?q=how+to+get+money",
+            "http://google.co.ck/search?q=bonzi+buddy+download+free",
+            "http://google.co.ck/search?q=how+2+buy+weed",
+            "http://google.co.ck/search?q=how+to+code+a+virus+in+visual+basic",
+            "http://google.co.ck/search?q=what+happens+if+you+delete+system32",
+            "http://google.co.ck/search?q=g3t+r3kt",
+            "http://google.co.ck/search?q=batch+virus+download",
+            "http://google.co.ck/search?q=virus.exe",
+            "http://google.co.ck/search?q=internet+explorer+is+the+best+browser",
+            "http://google.co.ck/search?q=facebook+hacking+tool+free+download+no+virus+working+2016",
+            "http://google.co.ck/search?q=virus+builder+legit+free+download",
+            "http://google.co.ck/search?q=how+to+create+your+own+ransomware",
+            "http://google.co.ck/search?q=how+to+remove+memz+trojan+virus",
+            "http://google.co.ck/search?q=my+computer+is+doing+weird+things+wtf+is+happenin+plz+halp",
+            "http://google.co.ck/search?q=dank+memz",
+            "http://google.co.ck/search?q=how+to+download+memz",
+            "http://google.co.ck/search?q=half+life+3+release+date",
+            "http://google.co.ck/search?q=is+illuminati+real",
+            "http://google.co.ck/search?q=montage+parody+making+program+2016",
+            "http://google.co.ck/search?q=the+memz+are+real",
+            "http://google.co.ck/search?q=stanky+danky+maymays",
+            "http://google.co.ck/search?q=john+cena+midi+legit+not+converted",
+            "http://google.co.ck/search?q=vinesauce+meme+collection",
+            "http://google.co.ck/search?q=skrillex+scay+onster+an+nice+sprites+midi",
+            "http://answers.microsoft.com/en-us/protect/forum/protect_other-protect_scanning/memz-malwarevirus-trojan-completely-destroying/268bc1c2-39f4-42f8-90c2-597a673b6b45"
+        ];
+
+        let messages = [
+            "YOU KILLED MY TROJAN!\nNow you are going to die.",
+            "REST IN PISS, FOREVER MISS.",
+            "I WARNED YOU...",
+            "HAHA N00B L2P G3T R3KT",
+            "You failed at your 1337 h4x0r skillz.",
+            "YOU TRIED SO HARD AND GOT SO FAR, BUT IN THE END, YOUR PC WAS STILL FUCKED!",
+            "HACKER!\nENJOY BAN!",
+            "GET BETTER HAX NEXT TIME xD",
+            "HAVE FUN TRYING TO RESTORE YOUR DATA :D",
+            "|\\/|3|\\/|2",
+            "BSOD INCOMING",
+            "VIRUS PRANK (GONE WRONG)",
+            "ENJOY THE NYAN CAT",
+            "Get dank antivirus m9!",
+            "You are an idiot!\nHA HA HA HA HA HA HA",
+            "#MakeMalwareGreatAgain",
+            "SOMEBODY ONCE TOLD ME THE MEMZ ARE GONNA ROLL ME",
+            "Why did you even tried to kill MEMZ?\nYour PC is fucked anyway.",
+            "SecureBoot sucks.",
+            "gr8 m8 i r8 8/8",
+            "Have you tried turning it off and on again?",
+            "<Insert Joel quote here>",
+            "Greetings to all GAiA members!",
+            "Well, hello there. I don't believe we've been properly introduced. I'm Bonzi!",
+            "'This is everything I want in my computer'\n - danooct1 2016",
+            "'Uh, Club Penguin. Time to get banned!'\n - danooct1 2016"
+        ];
+
+        let keyboardChars = "0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXY";
+        let systemSounds = [16, 32, 48];
+
+        // Original payload order and cumulative start delays in milliseconds.
+        // main.cpp sleeps payloads[p].delay before creating each thread.
+        let payloads = [
+            { name: "execute", start: 30000, due: 30000, times: 0 },
+            { name: "cursor", start: 60000, due: 60000, times: 0 },
+            { name: "keyboard", start: 80000, due: 80000, times: 0 },
+            { name: "sound", start: 130000, due: 130000, times: 0 },
+            { name: "blink", start: 160000, due: 160000, times: 0 },
+            { name: "messageBox", start: 180000, due: 180000, times: 0 },
+            { name: "drawErrors", start: 190000, due: 190000, times: 0 },
+            { name: "changeText", start: 230000, due: 230000, times: 0 },
+            { name: "pip", start: 290000, due: 290000, times: 0 },
+            { name: "puzzle", start: 305000, due: 305000, times: 0 }
+        ];
+
+        // ------------------------------------------------------------------
+        // Payload implementations. Each returns the next delay in ms, which is
+        // the original tick count multiplied by 10 (the thread's Sleep(10)).
+        // ------------------------------------------------------------------
+
+        function reverseText(text) {
+            let reversed = "";
+            let index = len(text) - 1;
+            while (index >= 0) {
+                reversed = reversed + text[index];
+                index = index - 1;
+            }
+            return reversed;
+        }
+
+        function payloadExecute(payload, elapsed) {
+            OpenURL(sites[random(0, len(sites) - 1)]);
+            return floor(1500.0 / (payload.times / 15.0 + 1) + 100 + random(0, 199)) * 10;
+        }
+
+        function payloadCursor(payload, elapsed) {
+            let runtimeTicks = floor((elapsed - payload.start) / 10);
+            let range = floor(runtimeTicks / 2200) + 2;
+            let position = GetCursorPos();
+            let dx = (random(0, 2) - 1) * random(0, range - 1);
+            let dy = (random(0, 2) - 1) * random(0, range - 1);
+            SetCursorPos(position.x + dx, position.y + dy);
+            return 20;
+        }
+
+        function payloadKeyboard(payload, elapsed) {
+            TypeText(keyboardChars[random(0, len(keyboardChars) - 1)]);
+            return 3000 + random(0, 399) * 10;
+        }
+
+        function payloadSound(payload, elapsed) {
+            let sound = systemSounds[random(0, len(systemSounds) - 1)];
+            MessageBeep(sound);
+            return 200 + random(0, 19) * 10;
+        }
+
+        function payloadBlink(payload, elapsed) {
+            let dc = GetDC(0);
+            BitBlt(dc, 0, 0, GetSystemMetrics(0), GetSystemMetrics(1), dc, 0, 0, 0x00330008);
+            return 1000;
+        }
+
+        function payloadMessageBox(payload, elapsed) {
+            MessageBoxAsync(0, "Still using this computer?", "lol", 0x1030);
+            return floor(2000.0 / (payload.times / 8.0 + 1) + 20 + random(0, 29)) * 10;
+        }
+
+        function payloadDrawErrors(payload, elapsed) {
+            let dc = GetDC(0);
+            let position = GetCursorPos();
+            DrawIcon(dc, position.x - 16, position.y - 16, "error");
+            let divisor = max(1, floor(10 / (payload.times / 500.0 + 1) + 1));
+            if (random(0, divisor - 1) == 0) {
+                DrawIcon(dc, random(0, max(1, GetSystemMetrics(0) - 1)), random(0, max(1, GetSystemMetrics(1) - 1)), "warning");
+            }
+            return 20;
+        }
+
+        function payloadChangeText(payload, elapsed) {
+            let windows = GetWindows();
+            let index = 0;
+            while (index < len(windows)) {
+                let title = windows[index].title;
+                if (len(title) > 1) {
+                    SetWindowText(windows[index].handle, reverseText(title));
+                }
+                index = index + 1;
+            }
+            return 500;
+        }
+
+        function payloadPip(payload, elapsed) {
+            let dc = GetDC(0);
+            let width = GetSystemMetrics(0);
+            let height = GetSystemMetrics(1);
+            StretchBlt(dc, 50, 50, width - 100, height - 100, dc, 0, 0, width, height, 0x00CC0020);
+            return floor(200.0 / (payload.times / 5.0 + 1) + 4) * 10;
+        }
+
+        function payloadPuzzle(payload, elapsed) {
+            let dc = GetDC(0);
+            let width = GetSystemMetrics(0);
+            let height = GetSystemMetrics(1);
+            let x1 = random(0, max(1, width - 100));
+            let y1 = random(0, max(1, height - 100));
+            let x2 = random(0, max(1, width - 100));
+            let y2 = random(0, max(1, height - 100));
+            let pieceWidth = random(0, 599);
+            let pieceHeight = random(0, 599);
+            BitBlt(dc, x1, y1, pieceWidth, pieceHeight, dc, x2, y2, 0x00CC0020);
+            return floor(200.0 / (payload.times / 5.0 + 1) + 3) * 10;
+        }
+
+        function runPayload(payload, elapsed) {
+            let name = payload.name;
+            if (name == "execute") return payloadExecute(payload, elapsed);
+            if (name == "cursor") return payloadCursor(payload, elapsed);
+            if (name == "keyboard") return payloadKeyboard(payload, elapsed);
+            if (name == "sound") return payloadSound(payload, elapsed);
+            if (name == "blink") return payloadBlink(payload, elapsed);
+            if (name == "messageBox") return payloadMessageBox(payload, elapsed);
+            if (name == "drawErrors") return payloadDrawErrors(payload, elapsed);
+            if (name == "changeText") return payloadChangeText(payload, elapsed);
+            if (name == "pip") return payloadPip(payload, elapsed);
+            if (name == "puzzle") return payloadPuzzle(payload, elapsed);
+            return 1000;
+        }
+
+        // The note file and readme window appear first, as in the original.
         Run("notepad");
         sleep(300);
         SetWindowText("Notepad", "MEMZ - readme.txt");
         TypeText("YOUR COMPUTER HAS BEEN VISITED BY MEMZ.\n\nThis is a safe yanderOS simulation.\nNothing was harmed, deleted, or sent anywhere.\n\nPress Ctrl+Shift+Esc to stop the demo.\n");
 
-        let apps = ["notepad", "calculator", "explorer-c", "explorer-d", "browser", "settings", "terminal", "about", "bytebeat"];
-        let queries = [
-            "how to remove a simulated virus",
-            "best way to stop MEMZ in a browser tab",
-            "yanderOS 10 blue screen gdi",
-            "is my computer okay after a prank script",
-            "how to code a virus in visual basic",
-            "dank memz",
-            "the memz are real",
-            "how to get money",
-            "pc optimizer pro",
-            "half life 3 release date"
-        ];
-        let messages = [
-            "Still using this computer?",
-            "HAHA N00B L2P G3T R3KT",
-            "Have you tried turning it off and on again?",
-            "MEMZ says hello.",
-            "This is a safe simulation. Ctrl+Shift+Esc stops it.",
-            "Your PC is fine. Probably.",
-            "BSOD INCOMING",
-            "Get dank antivirus m9!",
-            "Well, hello there. I don't believe we've been properly introduced.",
-            "SOMEBODY ONCE TOLD ME THE MEMZ ARE GONNA ROLL ME",
-            "gr8 m8 i r8 8/8",
-            "SecureBoot sucks.",
-            "You are an idiot! HA HA HA HA HA HA HA",
-            "Enjoy the simulated nyan cat."
-        ];
-        let chars = "MEMZ memz MEMZ 0123456789 !? :D ";
-
-        let dc = GetDC(0);
-        let width = GetSystemMetrics(0);
-        let height = GetSystemMetrics(1);
         ShowCursor();
 
-        let errorBrush = CreateSolidBrush(RGB(196, 43, 28));
-        let errorPen = CreatePen(0, 3, RGB(255, 255, 255));
+        // ------------------------------------------------------------------
+        // Scheduler: 10 ms tick, like payloadThread's Sleep(10).
+        // ------------------------------------------------------------------
 
-        let tick = 0;
-        while (tick < 520) {
-            tick = tick + 1;
+        let startedAt = now();
+        let demoLength = 420000;
+        let lastSecond = -1;
 
-            // Random simulated cursor movement.
-            if (tick % 2 == 0) {
-                let position = GetCursorPos();
-                MoveCursor(position.x + random(-4, 4), position.y + random(-4, 4));
+        while (now() - startedAt < demoLength) {
+            let elapsed = now() - startedAt;
+            let second = floor(elapsed / 1000);
+            if (second != lastSecond && second % 30 == 0) {
+                Print("MEMZ running: " + second + "s");
+                lastSecond = second;
             }
 
-            // Open random programs, like the original "execute" payload.
-            if (tick % 260 == 0) {
-                Run(apps[random(0, len(apps) - 1)]);
-            }
-
-            // Open a random search, like the original "websites" payload.
-            if (tick % 320 == 0) {
-                OpenURL("https://www.google.com/search?q=" + queries[random(0, len(queries) - 1)]);
-            }
-
-            // Random error-style beeps.
-            if (tick % 100 == 0) {
-                Beep(random(180, 900), random(60, 180));
-            }
-
-            // Flashing screen.
-            if (tick % 70 == 0) {
-                InvertScreen(90);
-            }
-
-            // Draw error icons at random places.
-            if (tick % 40 == 0) {
-                let ex = random(16, max(17, width - 64));
-                let ey = random(16, max(17, height - 64));
-                SelectObject(dc, errorBrush);
-                SelectObject(dc, errorPen);
-                Ellipse(dc, ex, ey, ex + 48, ey + 48);
-                MoveToEx(dc, ex + 12, ey + 12);
-                LineTo(dc, ex + 36, ey + 36);
-                MoveToEx(dc, ex + 36, ey + 12);
-                LineTo(dc, ex + 12, ey + 36);
-            }
-
-            // Non-blocking message boxes, like the original payload threads.
-            if (tick % 115 == 0) {
-                MessageBoxAsync(0, messages[random(0, len(messages) - 1)], "lol", 0x30);
-            }
-
-            // Random simulated keyboard input into the MEMZ readme.
-            if (tick % 90 == 0) {
-                let note = FindWindow("", "MEMZ - readme.txt");
-                if (note != 0) {
-                    SetForegroundWindow(note);
-                    TypeText(chars[random(0, len(chars) - 1)]);
+            let index = 0;
+            while (index < len(payloads)) {
+                let payload = payloads[index];
+                if (elapsed >= payload.start && elapsed >= payload.due) {
+                    let nextDelay = runPayload(payload, elapsed);
+                    payload.times = payload.times + 1;
+                    payload.due = elapsed + max(10, nextDelay);
                 }
+                index = index + 1;
             }
-
-            // Reverse window titles.
-            if (tick % 150 == 0) {
-                let windows = GetWindows();
-                let wi = 0;
-                while (wi < len(windows)) {
-                    let title = windows[wi].title;
-                    if (len(title) > 1 && title != "YDS Script Host" && title != "MEMZ - readme.txt" && title != "Bytebeat Studio") {
-                        let reversed = "";
-                        let ci = len(title) - 1;
-                        while (ci >= 0) {
-                            reversed = reversed + title[ci];
-                            ci = ci - 1;
-                        }
-                        SetWindowText(windows[wi].handle, reversed);
-                    }
-                    wi = wi + 1;
-                }
-            }
-
-            // Tunnel effect using GDI StretchBlt, like payloadPIP.
-            if (tick % 180 == 0) {
-                let frame = 0;
-                while (frame < 20) {
-                    StretchBlt(dc, 30, 30, width - 60, height - 60, dc, 0, 0, width, height, 0x00CC0020);
-                    sleep(40);
-                    frame = frame + 1;
-                }
-            }
-
-            // Torn-screen puzzle effect using GDI BitBlt.
-            if (tick % 210 == 0) {
-                let piece = 0;
-                while (piece < 24) {
-                    let w = random(40, 260);
-                    let h = random(30, 180);
-                    let x1 = random(0, max(1, width - w));
-                    let y1 = random(0, max(1, height - h));
-                    let x2 = random(0, max(1, width - w));
-                    let y2 = random(0, max(1, height - h));
-                    BitBlt(dc, x1, y1, w, h, dc, x2, y2, 0x00CC0020);
-                    sleep(60);
-                    piece = piece + 1;
-                }
-            }
-
-            // Glitches, cursor trail, and a little shake.
-            if (tick % 250 == 0) {
-                StartGlitch(0.18, 3500);
-                StartCursorTrail(20);
-                ShakeScreen(900);
-            }
-
-            sleep(100);
+            sleep(10);
         }
 
-        Print("Payload loop complete. Drawing the simulated BSOD with GDI...");
+        Print("Payload run complete. Drawing the simulated BSOD with GDI...");
         StopGlitch();
         StopCursorTrail();
         HideCursor();
@@ -198,6 +283,7 @@ if (first != 6) {
         // ---------------------------------------------------------------
         // Fake BSOD, drawn entirely with the sandboxed GDI surface.
         // ---------------------------------------------------------------
+        let dc = GetDC(0);
         let bw = GetSystemMetrics(0);
         let bh = GetSystemMetrics(1);
         let blue = CreateSolidBrush(RGB(0, 120, 215));

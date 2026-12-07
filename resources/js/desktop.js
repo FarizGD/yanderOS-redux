@@ -7,9 +7,11 @@ import {
 import { createGdiEngine, RGB, RGBA } from './gdi.js';
 import { createYdsRunner } from './yds.js';
 import {
-    BYTEBEAT_DEFAULT_EXPRESSION, BYTEBEAT_PRESETS, getBytebeatState, playBytebeat,
-    renderBytebeat, setBytebeatVolume, stopBytebeat,
+    BYTEBEAT_DEFAULT_EXPRESSION, BYTEBEAT_PRESETS, getBytebeatState, playBytebeat, playSamples,
+    randomBytebeatExpression, renderBytebeat, setBytebeatVolume, stopBytebeat,
 } from './bytebeat.js';
+import { renderMonoxideSequence } from './audio-sequences.js';
+import { initKazusa } from './kazusa.js';
 
 const $ = (selector, root = document) => root.querySelector(selector);
 const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
@@ -22,7 +24,7 @@ const ICON_FILES = {
     image: 'image.svg', video: 'video.svg', audio: 'audio.svg', browser: 'browser.svg',
     app: 'app.svg', trash: 'trash.svg', script: 'script.svg', bytebeat: 'bytebeat.svg',
     'explorer-c': 'explorer.svg', 'explorer-d': 'folder.svg', media: 'video.svg',
-    'html-app': 'exe.svg',
+    'html-app': 'exe.svg', kazusa: 'kazusa.svg',
 };
 
 const BUILTIN_APPS = {
@@ -40,6 +42,7 @@ const BUILTIN_APPS = {
     image: { title: 'Photos', icon: 'image' },
     media: { title: 'Media Player', icon: 'video' },
     audio: { title: 'Groove Music', icon: 'audio' },
+    kazusa: { title: 'Kazusa.exe', icon: 'kazusa' },
     'html-app': { title: 'Application', icon: 'exe' },
 };
 
@@ -52,6 +55,7 @@ const START_APPS = [
     { id: 'calculator', color: 'blue' },
     { id: 'yds', color: 'purple' },
     { id: 'bytebeat', color: 'teal' },
+    { id: 'kazusa', color: 'red' },
     { id: 'about', color: 'purple' },
 ];
 
@@ -78,11 +82,45 @@ const windowsRoot = $('#windows');
 const desktop = $('#desktop');
 const gdi = createGdiEngine({ host: desktop });
 const pointerState = { x: Math.round(innerWidth / 2), y: Math.round(innerHeight / 2) };
+
+/*
+ * Windows-style invalidation for the GDI surface. Drawing with the screen DC
+ * stays on top of the desktop, but when part of the desktop repaints (a window
+ * is opened, moved, resized or closed, an icon is selected) that rectangle is
+ * erased. Everything outside the updated area is kept, exactly like a real
+ * screen DC.
+ */
+function invalidateGdiRect(rect, padding = 0) {
+    if (!rect || !gdi) return;
+    const left = Math.floor(Number(rect.left) - padding);
+    const top = Math.floor(Number(rect.top) - padding);
+    const right = Math.ceil(Number(rect.right) + padding);
+    const bottom = Math.ceil(Number(rect.bottom) + padding);
+    if (![left, top, right, bottom].every(Number.isFinite) || right <= left || bottom <= top) return;
+    gdi.InvalidateRect({ left, top, right, bottom });
+}
+
+function invalidateGdiElement(element, padding = 0) {
+    if (!element || !element.isConnected) return;
+    invalidateGdiRect(element.getBoundingClientRect(), padding);
+}
+
+function unionRects(a, b) {
+    if (!a) return b;
+    if (!b) return a;
+    return {
+        left: Math.min(a.left, b.left),
+        top: Math.min(a.top, b.top),
+        right: Math.max(a.right, b.right),
+        bottom: Math.max(a.bottom, b.bottom),
+    };
+}
 document.addEventListener('pointermove', event => {
     pointerState.x = Math.round(event.clientX);
     pointerState.y = Math.round(event.clientY);
 }, { passive: true });
 
+let kazusaController = null;
 let simulatedCursor = null;
 function ensureSimulatedCursor() {
     if (simulatedCursor) return simulatedCursor;
@@ -930,9 +968,11 @@ function renderTaskbar() {
 
 function minimizeWindow(win) {
     if (!win) return;
+    const rect = win.getBoundingClientRect();
     win.classList.add('is-minimized');
     win.hidden = true;
     if (state.activeWindow === win) state.activeWindow = null;
+    invalidateGdiRect(rect);
     renderTaskbar();
 }
 
@@ -941,10 +981,12 @@ function restoreWindow(win) {
     win.hidden = false;
     win.classList.remove('is-minimized');
     focusWindow(win);
+    invalidateGdiElement(win);
 }
 
 function closeWindow(win) {
     if (!win) return;
+    const rect = win.getBoundingClientRect();
     if (typeof win._onClose === 'function') {
         const onClose = win._onClose;
         win._onClose = null;
@@ -961,6 +1003,7 @@ function closeWindow(win) {
     state.windows.delete(win.dataset.id);
     if (win === state.activeWindow) state.activeWindow = null;
     win.remove();
+    invalidateGdiRect(rect);
     const next = [...state.windows.values()]
         .filter(node => !node.hidden)
         .sort((a, b) => Number(b.style.zIndex) - Number(a.style.zIndex))[0];
@@ -1009,10 +1052,13 @@ function makeWindow({ id, title, icon, width = 820, height = 560, content, class
     state.windows.set(key, win);
     focusWindow(win);
     setupWindowControls(win);
+    // A newly opened window repaints its own area over any screen-DC drawing.
+    invalidateGdiElement(win);
     return win;
 }
 
 function toggleMaximize(win) {
+    const before = win.getBoundingClientRect();
     const button = $('[data-win="maximize"]', win);
     if (win.classList.contains('is-maximized')) {
         win.classList.remove('is-maximized', 'is-snapped-left', 'is-snapped-right');
@@ -1040,6 +1086,7 @@ function toggleMaximize(win) {
             button.setAttribute('aria-label', 'Restore down');
         }
     }
+    invalidateGdiRect(unionRects(before, win.getBoundingClientRect()));
 }
 
 function rememberWindowBounds(win) {
@@ -1051,6 +1098,7 @@ function rememberWindowBounds(win) {
 }
 
 function snapWindow(win, side) {
+    const before = win.getBoundingClientRect();
     rememberWindowBounds(win);
     win.classList.remove('is-maximized', 'is-snapped-left', 'is-snapped-right');
     win.classList.add(side === 'left' ? 'is-snapped-left' : 'is-snapped-right');
@@ -1058,6 +1106,7 @@ function snapWindow(win, side) {
     win.style.top = '';
     win.style.width = '';
     win.style.height = '';
+    invalidateGdiRect(unionRects(before, win.getBoundingClientRect()));
 }
 
 function setupWindowControls(win) {
@@ -1102,11 +1151,15 @@ function setupWindowControls(win) {
 
         const startX = event.clientX, startY = event.clientY;
         const rect = win.getBoundingClientRect();
+        let lastRect = rect;
         let moved = false;
         const move = e => {
             if (Math.abs(e.clientX - startX) + Math.abs(e.clientY - startY) > 3) moved = true;
             win.style.left = Math.max(-rect.width + 80, Math.min(innerWidth - 80, rect.left + e.clientX - startX)) + 'px';
             win.style.top = Math.max(0, Math.min(innerHeight - 60, rect.top + e.clientY - startY)) + 'px';
+            const nextRect = win.getBoundingClientRect();
+            invalidateGdiRect(unionRects(lastRect, nextRect));
+            lastRect = nextRect;
         };
         const stop = e => {
             window.removeEventListener('pointermove', move);
@@ -1134,6 +1187,7 @@ function setupResize(win, handle) {
         const direction = handle.dataset.resize;
         const startX = event.clientX, startY = event.clientY;
         const rect = win.getBoundingClientRect();
+        let lastRect = rect;
         const move = e => {
             const dx = e.clientX - startX, dy = e.clientY - startY;
             if (direction.includes('e')) win.style.width = Math.max(320, rect.width + dx) + 'px';
@@ -1148,6 +1202,9 @@ function setupResize(win, handle) {
                 win.style.height = height + 'px';
                 win.style.top = rect.bottom - height + 'px';
             }
+            const nextRect = win.getBoundingClientRect();
+            invalidateGdiRect(unionRects(lastRect, nextRect));
+            lastRect = nextRect;
         };
         const stop = () => {
             window.removeEventListener('pointermove', move);
@@ -1276,6 +1333,7 @@ function openApp(id, options = {}) {
     if (id === 'calculator') return openCalculator();
     if (id === 'yds') return openYds(options.file || null);
     if (id === 'bytebeat') return openBytebeat(options);
+    if (id === 'kazusa') return kazusaController ? kazusaController.launch() : null;
     if (id === 'about') return openAbout();
     return null;
 }
@@ -3451,6 +3509,18 @@ const YDS_EXAMPLES = [
             'Print("Bytebeat stopped.");',
         ].join('\n'),
     },
+    {
+        id: 'monoxide-audio', label: 'Monoxide audio sequences',
+        code: [
+            '// Monoxide ships 16 synth/bytebeat audio sequences plus a final one.',
+            '// index 1-16, or 25 for the final sequence. Samples are synthesised',
+            '// in the browser, never read from or written to real audio devices.',
+            'PlayMonoxideSequence(2, { seconds: 10, volume: 0.22 });',
+            'Print("Playing Monoxide audio sequence 2...");',
+            'sleep(3000);',
+            'StopBytebeat();',
+        ].join('\n'),
+    },
 ];
 
 function openBytebeat(options = {}) {
@@ -4099,11 +4169,44 @@ function createDesktopApi() {
         }
     };
 
+    const startRandomBytebeat = (options = {}) => {
+        try {
+            const expression = randomBytebeatExpression();
+            const played = playBytebeat(expression, options);
+            showToast('Random bytebeat: ' + expression);
+            return 1;
+        } catch (error) {
+            showToast('Random bytebeat error: ' + (error?.message || 'could not play'));
+            return 0;
+        }
+    };
+
+    const startMonoxideSequence = (index, options = {}) => {
+        try {
+            const rendered = renderMonoxideSequence(index, options);
+            playSamples(rendered.samples, rendered.sampleRate, {
+                loop: options.loop !== false,
+                volume: options.volume,
+                label: 'Monoxide sequence ' + index,
+            });
+            showToast('Monoxide audio ' + index);
+            return 1;
+        } catch (error) {
+            showToast('Monoxide audio error: ' + (error?.message || 'could not play'));
+            return 0;
+        }
+    };
+
     const api = {
         ...gdi,
         PlayBytebeat: startBytebeat,
         StartBytebeat: startBytebeat,
         Bytebeat: startBytebeat,
+        PlayRandomBytebeat: startRandomBytebeat,
+        RandomBytebeat: startRandomBytebeat,
+        RandomizeBytebeat: startRandomBytebeat,
+        PlayMonoxideSequence: startMonoxideSequence,
+        StartMonoxideSequence: startMonoxideSequence,
         StopBytebeat: () => { stopBytebeat(); return 1; },
         SetBytebeatVolume: value => (setBytebeatVolume(value) ? 1 : 0),
         GetBytebeat: () => getBytebeatState(),
@@ -4276,12 +4379,65 @@ function createDesktopApi() {
         ShowFakeCursor: () => api.ShowCursor(),
         MoveFakeCursor: (x, y) => api.MoveCursor(x, y),
         HideFakeCursor: () => api.HideCursor(),
+        ClickAt(x, y, button = 0) {
+            const px = Math.round(Number(x) || 0);
+            const py = Math.round(Number(y) || 0);
+            const target = document.elementFromPoint(px, py);
+            if (!target) return 0;
+            const options = { bubbles: true, cancelable: true, clientX: px, clientY: py, button: Number(button) || 0 };
+            target.dispatchEvent(new MouseEvent('mousedown', options));
+            target.dispatchEvent(new MouseEvent('mouseup', options));
+            target.dispatchEvent(new MouseEvent('click', options));
+            return 1;
+        },
+        mouse_event(flags, x, y) {
+            const flag = Number(flags) || 0;
+            if (flag === 2 || flag === 8 || flag === 4 || flag === 16) {
+                return api.ClickAt(pointerState.x + (Number(x) || 0), pointerState.y + (Number(y) || 0), (flag === 8 || flag === 16) ? 2 : 0);
+            }
+            return 1;
+        },
+        GetCursorInfo() {
+            return { hCursor: 1, ptScreenPos: { x: pointerState.x, y: pointerState.y }, flags: 1 };
+        },
+        RedrawWindow(handle, rect, region, flags) {
+            if (rect && (typeof rect === 'object' || Array.isArray(rect))) {
+                const box = Array.isArray(rect)
+                    ? { left: rect[0], top: rect[1], right: rect[2], bottom: rect[3] }
+                    : {
+                        left: rect.left ?? rect.x ?? 0,
+                        top: rect.top ?? rect.y ?? 0,
+                        right: rect.right ?? ((rect.left ?? rect.x ?? 0) + (rect.width ?? rect.w ?? 0)),
+                        bottom: rect.bottom ?? ((rect.top ?? rect.y ?? 0) + (rect.height ?? rect.h ?? 0)),
+                    };
+                invalidateGdiRect(box);
+                return 1;
+            }
+            // RedrawWindow(NULL, NULL, NULL, ...) invalidates the whole desktop.
+            if (handle == null || handle === 0 || handle === '' || handle === 'desktop') {
+                gdi.InvalidateRect();
+                return 1;
+            }
+            const win = resolveWindowHandle(handle);
+            if (!win) return 0;
+            invalidateGdiElement(win);
+            return 1;
+        },
+        BeepEx(waveIndex, duration, frequency = 440) {
+            return api.Beep(frequency, duration);
+        },
         GetTickCount: () => Math.round(performance.now()),
         Sleep(ms) { return new Promise(resolve => setTimeout(resolve, Math.min(60000, Math.max(0, Number(ms) || 0)))); },
         // Keep this independent of `this`: YDS and the iframe bridge call the
         // function unbound after spreading the API into their own objects.
         sleep(ms) { return new Promise(resolve => setTimeout(resolve, Math.min(60000, Math.max(0, Number(ms) || 0)))); },
-        MessageBeep: () => api.Beep(880, 90),
+        MessageBeep: (type = 0) => {
+            const value = Number(type) || 0;
+            if (value === 16 || value === 0x10) return api.Beep(180, 200);
+            if (value === 32 || value === 0x20) return api.Beep(660, 130);
+            if (value === 48 || value === 0x30) return api.Beep(990, 120);
+            return api.Beep(880, 90);
+        },
         Beep(frequency = 880, duration = 120) {
             try {
                 const AudioContextClass = window.AudioContext || window.webkitAudioContext;
@@ -4648,6 +4804,17 @@ document.addEventListener('pointerdown', event => {
     if (!event.target.closest('.flyout, #start-button, #search-button, #tray-expand, #notifications-button')) closeFlyouts();
 });
 
+// Selecting a desktop icon repaints that icon's cell, so a screen-DC drawing
+// underneath it is erased only there. Capture phase runs before the icon opens.
+desktop.addEventListener('pointerdown', event => {
+    const icon = event.target.closest('.desktop-icon');
+    if (icon) invalidateGdiElement(icon, 2);
+}, true);
+desktop.addEventListener('focusin', event => {
+    const icon = event.target.closest('.desktop-icon');
+    if (icon) invalidateGdiElement(icon, 2);
+});
+
 $('#start-search-input').addEventListener('input', event => filterStartApps(event.target.value));
 $('#global-search').addEventListener('input', event => renderSearchResults(event.target.value));
 $('#global-search').addEventListener('keydown', event => {
@@ -4749,7 +4916,17 @@ window.yanderOS = desktopApi;
 window.gdi32 = desktopApi;
 window.user32 = desktopApi;
 window.MsgBox = (...args) => desktopApi.MsgBox(...args);
+kazusaController = initKazusa({
+    api: desktopApi,
+    makeWindow,
+    closeWindow,
+    showToast,
+    showMessageBox,
+    reset: () => performFactoryReset(),
+    removeStateFile: id => removeFile(id),
+});
 window.yanderOSReady = true;
+kazusaController.boot();
 updateClock();
 setInterval(updateClock, 15000);
 setTheme(document.body.dataset.theme || 'light');

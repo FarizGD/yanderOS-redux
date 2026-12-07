@@ -9,9 +9,16 @@
 export const GDI_CONSTANTS = {
     SRCCOPY: 0x00CC0020,
     NOTSRCCOPY: 0x00330008,
+    SRCERASE: 0x00440328,
+    NOTSRCERASE: 0x001100A6,
+    SRCINVERT: 0x00660046,
+    SRCAND: 0x008800C6,
+    SRCPAINT: 0x00EE0086,
+    PATCOPY: 0x00F00021,
+    PATINVERT: 0x005A0049,
+    DSTINVERT: 0x00550009,
     BLACKNESS: 0x00000042,
     WHITENESS: 0x00FF0062,
-    PATCOPY: 0x00F00021,
     DT_LEFT: 0x0000,
     DT_CENTER: 0x0001,
     DT_RIGHT: 0x0002,
@@ -82,6 +89,7 @@ function defaultProps() {
         brush: { css: '#000000' },
         font: { size: 16, weight: '400', italic: false, face: '"Segoe UI", system-ui, sans-serif' },
         cursor: { x: 0, y: 0 },
+        clipRgn: null,
     };
 }
 
@@ -146,7 +154,25 @@ export function createGdiEngine({ host = document.body } = {}) {
     function withContext(dc, callback, fallback = undefined) {
         const ctx = getCtx(dc);
         if (!ctx) return fallback;
-        try { return callback(ctx); } catch { return fallback; }
+        const clip = dc.props.clipRgn;
+        try {
+            if (clip) {
+                ctx.save();
+                ctx.beginPath();
+                if (clip.type === 'region' && clip.shape === 'ellipse') {
+                    const cx = (clip.left + clip.right) / 2;
+                    const cy = (clip.top + clip.bottom) / 2;
+                    ctx.ellipse(cx, cy, Math.max(0, (clip.right - clip.left) / 2), Math.max(0, (clip.bottom - clip.top) / 2), 0, 0, Math.PI * 2);
+                } else {
+                    ctx.rect(clip.left, clip.top, clip.right - clip.left, clip.bottom - clip.top);
+                }
+                ctx.clip();
+                const result = callback(ctx);
+                ctx.restore();
+                return result;
+            }
+            return callback(ctx);
+        } catch { return fallback; }
     }
 
     function setScreenPixel(x, y, css) {
@@ -166,6 +192,20 @@ export function createGdiEngine({ host = document.body } = {}) {
     function CreateSolidBrush(color) {
         const id = nextHandle++;
         objects.set(id, { type: 'brush', css: colorToCss(color) });
+        return id;
+    }
+
+    function CreateEllipticRgn(left, top, right, bottom) {
+        const id = nextHandle++;
+        const box = normalizeRect([left, top, right, bottom]);
+        objects.set(id, { type: 'region', shape: 'ellipse', ...box });
+        return id;
+    }
+
+    function CreateRectRgn(left, top, right, bottom) {
+        const id = nextHandle++;
+        const box = normalizeRect([left, top, right, bottom]);
+        objects.set(id, { type: 'region', shape: 'rect', ...box });
         return id;
     }
 
@@ -211,6 +251,14 @@ export function createGdiEngine({ host = document.body } = {}) {
             dc.canvas = object.canvas;
             dc.ctx = object.ctx;
         }
+        return 1;
+    }
+
+    function SelectClipRgn(dcHandle, regionHandle) {
+        const dc = dcByHandle(dcHandle);
+        if (!dc) return 0;
+        const region = regionHandle ? objectByHandle(regionHandle) : null;
+        dc.props.clipRgn = region && region.type === 'region' ? region : null;
         return 1;
     }
 
@@ -452,11 +500,28 @@ export function createGdiEngine({ host = document.body } = {}) {
     function PatBlt(dcHandle, x, y, width, height, rop) {
         const dc = dcByHandle(dcHandle);
         if (!dc) return 0;
+        const value = Number(rop) || 0;
         withContext(dc, ctx => {
-            ctx.fillStyle = Number(rop) === GDI_CONSTANTS.WHITENESS ? '#ffffff'
-                : Number(rop) === GDI_CONSTANTS.BLACKNESS ? '#000000'
-                    : dc.props.brush.css;
-            ctx.fillRect(Number(x) || 0, Number(y) || 0, Number(width) || 0, Number(height) || 0);
+            const dx = Number(x) || 0;
+            const dy = Number(y) || 0;
+            const dw = Number(width) || 0;
+            const dh = Number(height) || 0;
+            ctx.save();
+            if (value === GDI_CONSTANTS.BLACKNESS) {
+                ctx.fillStyle = '#000000';
+            } else if (value === GDI_CONSTANTS.WHITENESS) {
+                ctx.fillStyle = '#ffffff';
+            } else if (value === GDI_CONSTANTS.PATINVERT) {
+                ctx.globalCompositeOperation = 'difference';
+                ctx.fillStyle = dc.props.brush.css;
+            } else if (value === GDI_CONSTANTS.DSTINVERT) {
+                ctx.globalCompositeOperation = 'difference';
+                ctx.fillStyle = '#ffffff';
+            } else {
+                ctx.fillStyle = dc.props.brush.css;
+            }
+            ctx.fillRect(dx, dy, dw, dh);
+            ctx.restore();
         });
         return 1;
     }
@@ -465,30 +530,57 @@ export function createGdiEngine({ host = document.body } = {}) {
         const dest = dcByHandle(destHandle);
         const source = dcByHandle(sourceHandle);
         if (!dest || !source) return 0;
+        const value = Number(rop) || 0;
         return withContext(dest, ctx => {
             const dx = Number(x) || 0;
             const dy = Number(y) || 0;
             const dw = Number(width) || 0;
             const dh = Number(height) || 0;
-            if (Number(rop) === GDI_CONSTANTS.BLACKNESS) {
+            const sx = Number(sourceX) || 0;
+            const sy = Number(sourceY) || 0;
+            ctx.save();
+            if (value === GDI_CONSTANTS.BLACKNESS) {
                 ctx.fillStyle = '#000';
                 ctx.fillRect(dx, dy, dw, dh);
+                ctx.restore();
                 return 1;
             }
-            if (Number(rop) === GDI_CONSTANTS.WHITENESS) {
+            if (value === GDI_CONSTANTS.WHITENESS) {
                 ctx.fillStyle = '#fff';
                 ctx.fillRect(dx, dy, dw, dh);
+                ctx.restore();
                 return 1;
             }
-            if (Number(rop) === GDI_CONSTANTS.PATCOPY) {
+            if (value === GDI_CONSTANTS.PATCOPY) {
                 ctx.fillStyle = dest.props.brush.css;
                 ctx.fillRect(dx, dy, dw, dh);
+                ctx.restore();
                 return 1;
             }
-            const previous = ctx.filter;
-            if (Number(rop) === GDI_CONSTANTS.NOTSRCCOPY) ctx.filter = 'invert(1)';
-            ctx.drawImage(source.canvas, Number(sourceX) || 0, Number(sourceY) || 0, dw, dh, dx, dy, dw, dh);
-            ctx.filter = previous;
+            if (value === GDI_CONSTANTS.PATINVERT) {
+                // PATINVERT XORs the destination with the selected brush and
+                // ignores the source bitmap. 'difference' is the canvas
+                // equivalent of a per-channel XOR here.
+                ctx.globalCompositeOperation = 'difference';
+                ctx.fillStyle = dest.props.brush.css;
+                ctx.fillRect(dx, dy, dw, dh);
+                ctx.restore();
+                return 1;
+            }
+            if (value === GDI_CONSTANTS.DSTINVERT) {
+                ctx.globalCompositeOperation = 'difference';
+                ctx.fillStyle = '#fff';
+                ctx.fillRect(dx, dy, dw, dh);
+                ctx.restore();
+                return 1;
+            }
+            if (value === GDI_CONSTANTS.NOTSRCCOPY) ctx.filter = 'invert(1)';
+            else if (value === GDI_CONSTANTS.SRCINVERT || value === 0x00660046) ctx.globalCompositeOperation = 'difference';
+            else if (value === GDI_CONSTANTS.SRCAND || value === 0x008800C6 || value === 0x00830009) ctx.globalCompositeOperation = 'multiply';
+            else if (value === GDI_CONSTANTS.SRCPAINT || value === 0x00EE0086) ctx.globalCompositeOperation = 'lighter';
+            else if (value === GDI_CONSTANTS.SRCERASE) ctx.globalCompositeOperation = 'destination-out';
+            ctx.drawImage(source.canvas, sx, sy, dw, dh, dx, dy, dw, dh);
+            ctx.restore();
             return 1;
         }, 0);
     }
@@ -510,6 +602,189 @@ export function createGdiEngine({ host = document.body } = {}) {
         }, 0);
     }
 
+    /**
+     * PlgBlt: draw a parallelogram. The Solaris port uses it for screen
+     * rotation and the left/right dizzy warp. Three destination points define
+     * the affine transform of the source rectangle.
+     */
+    function PlgBlt(destHandle, points, sourceHandle, sourceX, sourceY, width, sourceHeight) {
+        const dest = dcByHandle(destHandle);
+        const source = dcByHandle(sourceHandle);
+        const list = normalizePoints(points);
+        if (!dest || !source || list.length < 3) return 0;
+        const [p0, p1, p2] = list;
+        const w = Math.max(1, Number(width) || 1);
+        const h = Math.max(1, Number(sourceHeight) || 1);
+        return withContext(dest, ctx => {
+            const a = (p1.x - p0.x) / w;
+            const b = (p1.y - p0.y) / w;
+            const c = (p2.x - p0.x) / h;
+            const d = (p2.y - p0.y) / h;
+            ctx.save();
+            ctx.setTransform(a, b, c, d, p0.x, p0.y);
+            ctx.drawImage(source.canvas, Number(sourceX) || 0, Number(sourceY) || 0, w, h, 0, 0, w, h);
+            ctx.restore();
+            return 1;
+        }, 0);
+    }
+
+    /** Paint a pixel buffer (array of 0x00BBGGRR integers) scaled to the screen. */
+    function BlitPixels(pixels, width, height, options = {}) {
+        const w = Math.max(1, Math.floor(Number(width) || 0));
+        const h = Math.max(1, Math.floor(Number(height) || 0));
+        if (!Array.isArray(pixels)) return 0;
+        const surface = document.createElement('canvas');
+        surface.width = w;
+        surface.height = h;
+        const ctx = surface.getContext('2d');
+        if (!ctx) return 0;
+        const image = ctx.createImageData(w, h);
+        for (let index = 0; index < w * h; index++) {
+            const value = Number(pixels[index]) || 0;
+            const offset = index * 4;
+            image.data[offset] = value & 255;
+            image.data[offset + 1] = (value >> 8) & 255;
+            image.data[offset + 2] = (value >> 16) & 255;
+            image.data[offset + 3] = 255;
+        }
+        ctx.putImageData(image, 0, 0);
+        const dx = Number.isFinite(Number(options.x)) ? Number(options.x) : 0;
+        const dy = Number.isFinite(Number(options.y)) ? Number(options.y) : 0;
+        const dw = Number.isFinite(Number(options.width)) ? Number(options.width) : screenWidth();
+        const dh = Number.isFinite(Number(options.height)) ? Number(options.height) : screenHeight();
+        return withContext(screen, target => {
+            target.save();
+            target.imageSmoothingEnabled = false;
+            target.drawImage(surface, 0, 0, w, h, dx, dy, dw, dh);
+            target.restore();
+            return 1;
+        }, 0);
+    }
+
+    /** Fill the GDI surface with a procedural desktop-like noise field. */
+    function SeedScreen(seed = 1) {
+        let state = (Number(seed) || 1) >>> 0;
+        const next = () => {
+            state ^= state << 13;
+            state ^= state >>> 17;
+            state ^= state << 5;
+            return state >>> 0;
+        };
+        const w = screenWidth();
+        const h = screenHeight();
+        const surface = document.createElement('canvas');
+        surface.width = w;
+        surface.height = h;
+        const context = surface.getContext('2d');
+        if (!context) return 0;
+        const image = context.createImageData(w, h);
+        const step = 2;
+        for (let y = 0; y < h; y += step) {
+            for (let x = 0; x < w; x += step) {
+                const value = next();
+                const r = 24 + (value & 0x7f);
+                const g = 24 + ((value >> 8) & 0x7f);
+                const b = 32 + ((value >> 16) & 0xbf);
+                for (let yy = y; yy < Math.min(h, y + step); yy++) {
+                    for (let xx = x; xx < Math.min(w, x + step); xx++) {
+                        const offset = (yy * w + xx) * 4;
+                        image.data[offset] = r;
+                        image.data[offset + 1] = g;
+                        image.data[offset + 2] = b;
+                        image.data[offset + 3] = 255;
+                    }
+                }
+            }
+        }
+        context.putImageData(image, 0, 0);
+        return withContext(screen, ctx => {
+            ctx.save();
+            ctx.imageSmoothingEnabled = false;
+            ctx.drawImage(surface, 0, 0, w, h);
+            ctx.restore();
+            return 1;
+        }, 0);
+    }
+
+    function DrawIcon(dcHandle, x, y, icon) {
+        const dc = dcByHandle(dcHandle);
+        if (!dc) return 0;
+        const px = Number(x) || 0;
+        const py = Number(y) || 0;
+        const name = String(icon || '').toLowerCase();
+        withContext(dc, ctx => {
+            ctx.save();
+            if (name.includes('error') || name.includes('hand')) {
+                // Windows-style red error circle with a white X.
+                ctx.fillStyle = '#c42b1c';
+                ctx.beginPath();
+                ctx.arc(px + 16, py + 16, 16, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.strokeStyle = '#ffffff';
+                ctx.lineWidth = 4;
+                ctx.beginPath();
+                ctx.moveTo(px + 10, py + 10);
+                ctx.lineTo(px + 22, py + 22);
+                ctx.moveTo(px + 22, py + 10);
+                ctx.lineTo(px + 10, py + 22);
+                ctx.stroke();
+            } else if (name.includes('warn') || name.includes('exclam')) {
+                // Windows-style yellow warning triangle with an exclamation.
+                ctx.fillStyle = '#ffcc00';
+                ctx.strokeStyle = '#7a5c00';
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                ctx.moveTo(px + 16, py);
+                ctx.lineTo(px + 32, py + 30);
+                ctx.lineTo(px, py + 30);
+                ctx.closePath();
+                ctx.fill();
+                ctx.stroke();
+                ctx.fillStyle = '#000000';
+                ctx.fillRect(px + 14, py + 10, 4, 11);
+                ctx.fillRect(px + 14, py + 24, 4, 4);
+            } else if (name.includes('info') || name.includes('question') || name.includes('asterisk')) {
+                // Windows-style blue information circle.
+                ctx.fillStyle = '#005a9e';
+                ctx.beginPath();
+                ctx.arc(px + 16, py + 16, 16, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.fillStyle = '#ffffff';
+                ctx.fillRect(px + 14, py + 8, 4, 4);
+                ctx.fillRect(px + 14, py + 15, 4, 10);
+            } else {
+                // Default arrow cursor, as before.
+                ctx.beginPath();
+                ctx.moveTo(px, py);
+                ctx.lineTo(px, py + 18);
+                ctx.lineTo(px + 5, py + 13);
+                ctx.lineTo(px + 8, py + 21);
+                ctx.lineTo(px + 11, py + 20);
+                ctx.lineTo(px + 8, py + 12);
+                ctx.lineTo(px + 14, py + 12);
+                ctx.closePath();
+                ctx.fillStyle = '#ffffff';
+                ctx.strokeStyle = '#000000';
+                ctx.lineWidth = 1;
+                ctx.fill();
+                ctx.stroke();
+            }
+            ctx.restore();
+        });
+        return 1;
+    }
+
+    function SetCanvasFilter(filter) {
+        canvas.style.filter = String(filter || '');
+        return 1;
+    }
+
+    function ResetCanvasFilter() {
+        canvas.style.filter = '';
+        canvas.style.opacity = '';
+        return 1;
+    }
+
     function GetDeviceCaps(dcHandle, index) {
         if (Number(index) === GDI_CONSTANTS.HORZRES) return screenWidth();
         if (Number(index) === GDI_CONSTANTS.VERTRES) return screenHeight();
@@ -527,6 +802,41 @@ export function createGdiEngine({ host = document.body } = {}) {
             ctx.fillStyle = colorToCss(color);
             ctx.fillRect(0, 0, screenWidth(), screenHeight());
         }
+        ctx.restore();
+        return 1;
+    }
+
+    /**
+     * Erase part of the screen DC, the way Windows repaints an invalidated
+     * rectangle. Only the given area is cleared, not the whole canvas, so GDI
+     * drawing survives everywhere the desktop did not repaint.
+     *
+     * Accepts a RECT ({left, top, right, bottom}), a point/size object
+     * ({x, y, width, height}), an array, or InvalidateRect(left, top, right, bottom).
+     */
+    function InvalidateRect(...args) {
+        const ctx = getCtx(screen);
+        if (!ctx) return 0;
+        // Win32 InvalidateRect(NULL, NULL, FALSE) invalidates the whole desktop.
+        const emptyCall = args.length === 0 || args.every(value => !value);
+        let rect;
+        if (emptyCall) {
+            rect = { left: 0, top: 0, right: screenWidth(), bottom: screenHeight() };
+        } else if (args.length >= 4) {
+            rect = normalizeRect({ left: args[0], top: args[1], right: args[2], bottom: args[3] });
+        } else if (args.length === 2 && args[1] && typeof args[1] === 'object') {
+            rect = normalizeRect(args[1]);
+        } else {
+            rect = normalizeRect(args[0]);
+        }
+        const left = Math.min(rect.left, rect.right);
+        const top = Math.min(rect.top, rect.bottom);
+        const right = Math.max(rect.left, rect.right);
+        const bottom = Math.max(rect.top, rect.bottom);
+        if (![left, top, right, bottom].every(Number.isFinite) || right <= left || bottom <= top) return 1;
+        ctx.save();
+        ctx.setTransform(canvas.width / screenWidth(), 0, 0, canvas.height / screenHeight(), 0, 0);
+        ctx.clearRect(left, top, right - left, bottom - top);
         ctx.restore();
         return 1;
     }
@@ -620,6 +930,8 @@ export function createGdiEngine({ host = document.body } = {}) {
     function StopAllEffects() {
         stopTrail();
         StopGlitch();
+        canvas.style.filter = '';
+        canvas.style.opacity = '';
         return 1;
     }
 
@@ -642,7 +954,10 @@ export function createGdiEngine({ host = document.body } = {}) {
         CreatePen,
         CreateSolidBrush,
         CreateFont,
+        CreateEllipticRgn,
+        CreateRectRgn,
         SelectObject,
+        SelectClipRgn,
         DeleteObject,
         DeleteDC,
         SetTextColor,
@@ -663,6 +978,12 @@ export function createGdiEngine({ host = document.body } = {}) {
         PatBlt,
         BitBlt,
         StretchBlt,
+        PlgBlt,
+        DrawIcon,
+        BlitPixels,
+        SeedScreen,
+        SetCanvasFilter,
+        ResetCanvasFilter,
         GetDeviceCaps,
         Clear,
         ClearDC,
@@ -671,7 +992,9 @@ export function createGdiEngine({ host = document.body } = {}) {
         StartGlitch,
         StopGlitch,
         StopAllEffects,
-        InvalidateRect: () => 1,
+        InvalidateRect,
+        ClearRect: InvalidateRect,
+        RedrawRect: InvalidateRect,
         get disposed() { return disposed; },
         destroy,
         getCanvas: () => canvas,

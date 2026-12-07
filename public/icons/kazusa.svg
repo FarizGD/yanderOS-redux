@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Kazusa.exe">
+  <defs>
+    <linearGradient id="kz-bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#2b0b16"/>
+      <stop offset="1" stop-color="#0b0d12"/>
+    </linearGradient>
+    <radialGradient id="kz-iris" cx="50%" cy="45%" r="55%">
+      <stop offset="0" stop-color="#ffd7e3"/>
+      <stop offset=".45" stop-color="#ff4d88"/>
+      <stop offset="1" stop-color="#7a0726"/>
+    </radialGradient>
+  </defs>
+  <rect x="2" y="2" width="60" height="60" rx="12" fill="url(#kz-bg)" stroke="#ff4d88" stroke-opacity=".55" stroke-width="1.5"/>
+  <path d="M10 34c4.5-10 12-15 22-15s17.5 5 22 15c-4.5 10-12 15-22 15s-17.5-5-22-15z" fill="none" stroke="#ff8fb1" stroke-width="2.4"/>
+  <circle cx="32" cy="34" r="9.5" fill="url(#kz-iris)"/>
+  <circle cx="32" cy="34" r="4" fill="#12030a"/>
+  <circle cx="35" cy="31" r="2" fill="#fff" fill-opacity=".9"/>
+  <path d="M13 20l5 3M51 20l-5 3M13 48l5-3M51 48l-5-3" stroke="#ff4d88" stroke-width="1.6" stroke-linecap="round" stroke-opacity=".65"/>
+</svg>
